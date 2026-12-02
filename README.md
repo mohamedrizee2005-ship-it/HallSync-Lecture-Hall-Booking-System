@@ -14,6 +14,7 @@ On the default branch, **`main`**, use **Code → Download ZIP** to get the curr
 | Run HallSync on an Apple Silicon or Intel Mac | [Run on macOS](#run-on-macos) |
 | Install a newer GitHub version on the same laptop | [Update an existing installation](#update-an-existing-installation) |
 | Fix a connection or understand which password to use | [Connection help](#connection-help) |
+| Reset a forgotten HallSync password | [Recover a HallSync account](#recover-a-hallsync-account) |
 | Try the full booking workflow after setup | [Check all three roles](#step-8-check-all-three-roles) |
 
 ## First-time setup (Windows)
@@ -175,6 +176,8 @@ For later daily use, keep MySQL running, open **`run_hallsync.cmd`** and sign in
 
 Use this section when HallSync already works on your laptop and a newer version is available in GitHub. Reuse your installed tools, MySQL database and HallSync sign-in account.
 
+**Upgrading to the password recovery release?** Before launching the new ZIP, make a backup and run the updated `database/HallSync_Setup.sql` once in Workbench. This adds the recovery table and procedure to your existing database. Follow [When an update changes the database](#when-an-update-changes-the-database).
+
 ### Normal update — keep your local settings
 
 1. **Stop the old HallSync application.** Close its console window, or press **Ctrl + C** in that window. Keep MySQL Server running.
@@ -207,6 +210,27 @@ An update to **README.md only** changes the instructions. You can read the new i
 If MySQL still has `hallsync_db`, your records may still be there. Extract the new ZIP and run it. If you have a private backup of `db.local.properties`, put it in `application` first. Otherwise, use the connection form with your existing `hallsync_app` password. If that password is lost, follow [Connection help](#connection-help). Sign in with your existing HallSync account after reconnecting.
 
 A different laptop normally has a different MySQL Server. Follow [First-time setup](#first-time-setup-windows) there and use that laptop's own connection credentials. Sharing the repository link shares the code; it does not create a shared live database.
+
+## Recover a HallSync account
+
+You can reset the password for an active **Student**, **Lecturer** or **Administrator** account. You need a one-time code from the operator of your HallSync MySQL database.
+
+### Get a recovery code
+
+1. Contact your HallSync administrator. They verify your identity, then ask the local database operator to issue the code. For your own administrator account on a local installation, use the MySQL administrator credentials you use in Workbench.
+2. The operator opens **Forgot password? → Local database operator → Issue a recovery code** on the HallSync sign-in screen.
+3. The operator enters your **HallSync username** and their own **MySQL administrator credentials**, confirms the identity check, then selects **Generate code**.
+4. The operator shares the code privately with you. Copy it from the window before closing it. The code expires in **15 minutes**. Issuing a new code invalidates the previous one.
+
+### Choose a new password
+
+1. On the HallSync sign-in screen, click **Forgot password?**.
+2. Enter your **HallSync username**, the **recovery code** and a new password of 8–128 characters. Repeat the password and select **Reset password**.
+3. Sign in with the new password. The code is consumed and previously signed-in sessions must sign in again when they next access the database.
+
+Recovery updates the password for the same account. Your role, bookings and history stay with that account. Pending registrations still require approval. For a lost MySQL connection password, use the separate Workbench steps below.
+
+[View the recovery screen and department dropdown in both themes](.github/assets/hallsync-recovery.webp).
 
 ## Connection help
 
@@ -277,7 +301,7 @@ The check reads the saved settings and reports the database name, MySQL version,
 
 Registration and booking approval are separate. Public signup cannot create an administrator. A matching name, staff ID or email is not proof of ownership: the administrator checks university records and confirms the registration through an independent university channel. This is manual verification, not university single sign-on or automatic email verification. Reviewers never receive passwords. Passwords use salted Argon2id hashes and require 8–128 characters.
 
-Existing administrator-provisioned users remain valid. New student and lecturer self-registrations require approval. Rejection requires a reason and keeps the account inactive. A decision and account activation commit together, with reviewer, time and note retained. Rejected applications cannot be replayed into Approved. Contact the administrator for corrections; public password recovery and resubmission are outside this release.
+Existing administrator-provisioned users remain valid. New student and lecturer self-registrations require approval. Rejection requires a reason and keeps the account inactive. A decision and account activation commit together, with reviewer, time and note retained. Rejected applications cannot be replayed into Approved. Contact the administrator for registration corrections or for [password recovery](#recover-a-hallsync-account).
 
 Administrators can change other accounts' roles or active state in **People → Manage**. They cannot change their own access, activate an unverified applicant through that shortcut, or remove the final active administrator. The desktop rechecks the current role and active state, so old session privileges do not survive a role change.
 
@@ -336,7 +360,7 @@ The desktop UI calls the existing Java application services through a background
 | `application/src/test/java` | Java/JDBC/API regression checks and Swing window checks on disposable schemas |
 | `application/src/test/java/lk/ac/kln/hallsync/StoredRuleCheck.java` | Constraints, privilege boundaries, transactions and concurrent approval checks |
 
-MySQL is the supported database. Existing normalized names are retained: `USER_ACCOUNT`, `DEPARTMENT`, `BUILDING`, `LECTURE_HALL`, `FACILITY`, `HALL_FACILITY`, `COURSE_UNIT`, `STUDENT_GROUP`, `BOOKING`, `BOOKING_GROUP`, `HALL_BLOCK`, `ACCOUNT_APPLICATION` and `ROOM_ISSUE`. The older lecturer application table is renamed safely during upgrade. A shared booking/timetable model avoids storing the same reservation in two conflicting `bookings` and `schedules` tables. The database has 13 tables, 80 columns, 19 foreign keys, 35 CHECK constraints, four reporting views and 37 procedures.
+MySQL is the supported database. Existing normalized names are retained: `USER_ACCOUNT`, `DEPARTMENT`, `BUILDING`, `LECTURE_HALL`, `FACILITY`, `HALL_FACILITY`, `COURSE_UNIT`, `STUDENT_GROUP`, `BOOKING`, `BOOKING_GROUP`, `HALL_BLOCK`, `ACCOUNT_APPLICATION`, `ROOM_ISSUE` and `ACCOUNT_RECOVERY`. The older lecturer application table is renamed safely during upgrade. A shared booking/timetable model avoids storing the same reservation in two conflicting `bookings` and `schedules` tables. The database has 14 tables, 85 columns, 20 foreign keys, 35 CHECK constraints, four reporting views and 38 procedures.
 
 VS Code: open the extracted root and select **HallSync: Desktop application**. NetBeans: open the `application` Maven project. To build and run manually:
 

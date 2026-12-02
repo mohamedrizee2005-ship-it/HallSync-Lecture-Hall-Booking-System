@@ -46,6 +46,7 @@ public final class DesktopApplication {
     private JComponent notice;
 
     private JTextArea authMessage;
+    private FormDraft themeDraft;
     private String authView = "Sign in";
     private boolean running;
     private int failures;
@@ -54,8 +55,6 @@ public final class DesktopApplication {
     public void start(Path config) {
         if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Start HallSync on the event thread");
         settings = config;
-        try { UIManager.setLookAndFeel("javax.swing.plaf.nimbus.NimbusLookAndFeel"); }
-        catch (ReflectiveOperationException | UnsupportedLookAndFeelException ignored) { }
         theme.install();
         frame.setContentPane(surface);
         frame.setIconImage(Theme.photo("kelaniya-campus.jpg"));
@@ -76,6 +75,7 @@ public final class DesktopApplication {
     Theme theme() { return theme; }
     JFrame stage() { return frame; }
     ApplicationServices services() { return connection.app(); }
+    lk.ac.kln.hallsync.DatabaseConfig databaseConfiguration() { return connection.configuration(); }
     AuthenticatedUser user() { return user; }
     boolean admin() { return user != null && user.isAdministrator(); }
     boolean canRequest() { return admin() || user != null && "Lecturer".equals(user.getRole()); }
@@ -94,18 +94,27 @@ public final class DesktopApplication {
         });
     }
 
-    private void auth(String view) {
+    void auth(String view) {
         authView = view;
         switch (view) {
             case "Connection" -> connectionPage();
             case "Sign in" -> loginPage();
+            case "Recovery" -> new RecoveryPages(this).reset();
+            case "Issue code" -> new RecoveryPages(this).issue();
             default -> task(this::departments, options -> accountPage(view, options));
         }
     }
 
-    private JPanel authLayout(JPanel form) {
+    JPanel authLayout(JPanel form) {
+        if (themeDraft != null) {
+            themeDraft.restore(authView, form);
+            themeDraft = null;
+        }
         var card = theme.card(form);
         var holder = new JPanel(null) {
+            @Override protected void paintComponent(Graphics graphics) {
+                theme.paintBackdrop(graphics, getWidth(), getHeight());
+            }
             private int cardWidth() {
                 int limit = authView.equals("Sign in") ? 455 : 510;
                 return Math.min(limit, Math.max(300, getWidth() - 44));
@@ -158,7 +167,7 @@ public final class DesktopApplication {
         return layout;
     }
 
-    private JPanel authForm(String eyebrow, String title, String caption) {
+    JPanel authForm(String eyebrow, String title, String caption) {
         authMessage = theme.paragraph("");
         authMessage.setForeground(Theme.color(theme.rose));
         authMessage.setVisible(false);
@@ -171,6 +180,7 @@ public final class DesktopApplication {
 
     JButton themeButton() {
         return theme.button(theme.dark ? "Light mode" : "Dark mode", false, () -> {
+            if (workspace == null) themeDraft = FormDraft.capture(authView, surface);
             theme = new Theme(!theme.dark);
             preferences.putBoolean("dark", theme.dark);
             theme.install();
@@ -215,7 +225,7 @@ public final class DesktopApplication {
         frame.getRootPane().setDefaultButton(connect);
     }
 
-    private JPanel disclosure(String title, JComponent content) {
+    JPanel disclosure(String title, JComponent content) {
         content.setVisible(false);
         JButton toggle = theme.button(title, false, () -> {
             content.setVisible(!content.isVisible());
@@ -252,7 +262,8 @@ public final class DesktopApplication {
         });
         var setup = disclosure("Local installation setup",
                 theme.button("Create administrator", false, () -> auth("Administrator")));
-        append(form, field("Username", username), password("Password", secret), signIn, new JSeparator(),
+        append(form, field("Username", username), password("Password", secret), signIn,
+                theme.link("Forgot password?", () -> auth("Recovery")), new JSeparator(),
                 theme.eyebrow("NEW TO HALLSYNC?"),
                 wrap(7, 7, theme.button("Create a student account", false, () -> register("Student")),
                         theme.button("Register as a lecturer", false, () -> register("Lecturer"))), setup);
@@ -336,11 +347,13 @@ public final class DesktopApplication {
         }, ignored -> success.run());
     }
 
-    private void checkAttempts() {
+    void resetAttempts() { failures = 0; retryAt = 0; }
+
+    void checkAttempts() {
         if (System.currentTimeMillis() < retryAt) throw new SecurityException("Too many attempts. Try again in one minute.");
     }
 
-    private void failedAttempt() {
+    void failedAttempt() {
         if (System.currentTimeMillis() >= retryAt && ++failures >= 5) {
             retryAt = System.currentTimeMillis() + 60_000;
             failures = 0;
@@ -411,18 +424,29 @@ public final class DesktopApplication {
     private <T> void runTask(JRootPane owner, Work<T> action, Consumer<T> success, Consumer<Throwable> failure) {
         if (running) return;
         running = true;
-        var glass = new JPanel();
+        var glass = new JPanel(new GridBagLayout());
+        var waitCard = theme.card(theme.eyebrow("PLEASE WAIT"), progress());
+        var position = new GridBagConstraints();
+        position.weightx = 1; position.weighty = 1;
+        position.anchor = GridBagConstraints.SOUTHEAST;
+        position.insets = new Insets(12,12,19,19);
+        glass.add(waitCard, position);
+        waitCard.setVisible(false);
+        var showWait = new Timer(180, e -> { waitCard.setVisible(true); glass.revalidate(); });
+        showWait.setRepeats(false);
         glass.setOpaque(false);
         glass.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
         glass.addMouseListener(new MouseAdapter() { });
         glass.addMouseMotionListener(new MouseMotionAdapter() { });
         owner.setGlassPane(glass);
         glass.setVisible(true);
+        showWait.start();
         var disabled = new java.util.ArrayList<Component>();
         suspendInput(owner.getContentPane(), disabled);
         new SwingWorker<T, Void>() {
             @Override protected T doInBackground() throws Exception { return action.run(); }
             @Override protected void done() {
+                showWait.stop();
                 running = false;
                 glass.setVisible(false);
                 disabled.forEach(c -> c.setEnabled(true));
@@ -546,8 +570,8 @@ public final class DesktopApplication {
             return switch (sql.getErrorCode()) {
                 case 1045 -> "The database username or password was not accepted.";
                 case 1062 -> "That username, email, code or group already exists.";
-                case 1142, 1370 -> "This database login does not have the required permission.";
-                case 1305 -> "A database update is missing. Apply HallSync_Setup.sql.";
+                case 1142, 1143, 1370 -> "This database login does not have the required permission.";
+                case 1146, 1305 -> "A database update is missing. Apply HallSync_Setup.sql.";
                 case 1452 -> "A selected record is no longer available. Refresh and try again.";
                 case 1205, 1213 -> "Another request changed these records. Refresh and try again.";
                 default -> "45000".equals(sql.getSQLState()) ? sql.getMessage()

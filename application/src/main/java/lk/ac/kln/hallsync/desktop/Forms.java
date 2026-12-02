@@ -5,6 +5,7 @@ import lk.ac.kln.hallsync.model.LookupOption;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.plaf.basic.BasicLabelUI;
 import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.time.*;
@@ -111,7 +112,14 @@ final class Forms {
         label.setFont(label.getFont().deriveFont(Font.BOLD, 12f));
         label.setLabelFor(input);
         input.getAccessibleContext().setAccessibleName(name);
+        if (input instanceof JTextField entry) styleEntry(entry);
         return column(4, label, input instanceof JTextArea ? new JScrollPane(input) : input);
+    }
+    private static void styleEntry(JTextField entry) {
+        pad(entry, 8, 11, 8, 11);
+        entry.setCaretColor(UIManager.getColor("TextField.foreground"));
+        entry.setSelectionColor(UIManager.getColor("List.selectionBackground"));
+        entry.setSelectedTextColor(UIManager.getColor("List.selectionForeground"));
     }
     static JTextField text(String value) { return new JTextField(value == null ? "" : value, 13); }
     static JTextArea area(String value) {
@@ -122,6 +130,7 @@ final class Forms {
     }
     static JPanel password(String label, JPasswordField secret) {
         var reveal = new JToggleButton("Show");
+        styleEntry(secret);
         char mask = secret.getEchoChar();
         reveal.getAccessibleContext().setAccessibleName("Show " + label);
         reveal.addActionListener(event -> {
@@ -143,8 +152,25 @@ final class Forms {
         values.forEach(box::addItem);
         box.setSelectedItem(initial);
         box.setMaximumRowCount(12);
-        box.setRenderer((list, item, i, selected, focus) ->
-                new DefaultListCellRenderer().getListCellRendererComponent(list, item == null ? "" : label.apply(item), i, selected, focus));
+        box.setOpaque(false);
+        box.setUI(new ThemedComboBoxUI());
+        box.setBorder(BorderFactory.createEmptyBorder(2, 5, 2, 5));
+        var cell = new JLabel();
+        cell.setUI(new BasicLabelUI());
+        cell.setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 7));
+        Color field = UIManager.getColor("ComboBox.background");
+        Color ink = UIManager.getColor("ComboBox.foreground");
+        Color selectedFill = UIManager.getColor("List.selectionBackground");
+        Color selectedInk = UIManager.getColor("List.selectionForeground");
+        box.setRenderer((list, item, i, selected, focus) -> {
+            cell.setText(item == null ? "" : label.apply(item));
+            cell.setFont(list.getFont());
+            cell.setEnabled(list.isEnabled());
+            cell.setOpaque(i >= 0);
+            cell.setBackground(selected ? selectedFill : field);
+            cell.setForeground(selected ? selectedInk : ink);
+            return cell;
+        });
         return box;
     }
     static <T> JComboBox<T> choice(List<T> values, T initial) { return choice(values, initial, Object::toString); }
@@ -191,6 +217,7 @@ final class Forms {
         DateField(LocalDate initial) {
             super(new BorderLayout(4, 0));
             setOpaque(false);
+            styleEntry(editor);
             editor.setToolTipText("Date in YYYY-MM-DD format");
             editor.getAccessibleContext().setAccessibleName("Date, year month day");
             add(editor);

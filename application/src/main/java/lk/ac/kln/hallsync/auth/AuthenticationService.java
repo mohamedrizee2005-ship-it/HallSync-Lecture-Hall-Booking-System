@@ -14,10 +14,11 @@ public final class AuthenticationService {
         this.passwords = Objects.requireNonNull(passwords);
     }
 
-    /** Existing sessions lose access immediately after an account is disabled or its role changes. */
+    /** Existing sessions lose access immediately after a password reset, account deactivation or role change. */
     public boolean stillValid(AuthenticatedUser user) throws SQLException {
         var found=accounts.findForLogin(user.getUsername());
-        return found.isPresent() && found.get().isActive() && found.get().getAccountId()==user.getAccountId() && found.get().getRole().equals(user.getRole());
+        return found.isPresent() && found.get().isActive() && found.get().getAccountId()==user.getAccountId() && found.get().getRole().equals(user.getRole())
+                && user.usesCredentials(found.get().getPasswordHash());
     }
 
     public Optional<AuthenticatedUser> signIn(String username, char[] password) throws SQLException {
@@ -40,6 +41,6 @@ public final class AuthenticationService {
             return Optional.empty();
         }
         return Optional.of(new AuthenticatedUser(
-                account.getAccountId(), account.getUsername(), account.getRole()));
+                account.getAccountId(), account.getUsername(), account.getRole(), account.getPasswordHash()));
     }
 }

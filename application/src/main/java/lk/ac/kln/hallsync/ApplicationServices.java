@@ -8,6 +8,7 @@ import java.time.Clock;
 /** Composition root. Each service depends on an interface rather than an interface screen. */
 public final class ApplicationServices {
     public final AuthenticationService authentication;
+    public final PasswordRecoveryService passwordRecovery;
     public final AccountService accounts;
     public final AccountApplicationService accountApplications;
     public final DepartmentService departments;
@@ -20,6 +21,7 @@ public final class ApplicationServices {
         JdbcExecutor db = new JdbcExecutor(connections); Clock clock = Clock.system(BookingService.ZONE);
         PasswordHasher passwords = new Argon2PasswordHasher();
         authentication = new AuthenticationService(new JdbcAccountRepository(connections),passwords);
+        passwordRecovery = new PasswordRecoveryService(connections, passwords);
         accounts = new AccountService(new JdbcAccountManagementRepository(db),passwords);
         accountApplications = new AccountApplicationService(new JdbcAccountApplicationRepository(db),passwords);
         departments = new DepartmentService(new JdbcDepartmentRepository(connections));

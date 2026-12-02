@@ -37,7 +37,7 @@ BEGIN
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Existing database must use utf8mb4 / utf8mb4_0900_ai_ci.';
  END IF;
  IF EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'
- AND LOWER(table_name) NOT IN ('department','building','facility','user_account','course_unit','student_group','lecture_hall','booking','booking_group','hall_facility','hall_block','lecturer_application','account_application','room_issue')) THEN
+ AND LOWER(table_name) NOT IN ('department','building','facility','user_account','course_unit','student_group','lecture_hall','booking','booking_group','hall_facility','hall_block','lecturer_application','account_application','room_issue','account_recovery')) THEN
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unexpected tables in hallsync_db. Stop and inspect this database.';
  END IF;
  IF (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE')>1
@@ -382,8 +382,18 @@ CREATE TABLE IF NOT EXISTS ROOM_ISSUE (
  INDEX ix_issue_queue(IssueStatus,CreatedAt,IssueID)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- One active recovery code per account. Codes are issued by a privileged MySQL operator.
+CREATE TABLE IF NOT EXISTS ACCOUNT_RECOVERY (
+    AccountID INT PRIMARY KEY,
+    CodeDigest BINARY(32) NOT NULL,
+    ExpiresAt DATETIME(6) NOT NULL,
+    IssuedPassword BINARY(32) NOT NULL,
+    IssuedRole ENUM('Student','Lecturer','AdminStaff') NOT NULL,
+    CONSTRAINT fk_recovery_account FOREIGN KEY (AccountID) REFERENCES USER_ACCOUNT(AccountID) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 SELECT COUNT(*) AS TableCount FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE';
--- Expected: 13.
+-- Expected: 14.
 
 -- SECTION 4: BUSINESS PROCEDURES. Reinstalling procedures preserves table data.
 -- Write procedures own their transaction; call outside an existing transaction.
@@ -783,6 +793,30 @@ BEGIN
 SELECT AccountID,Username,PasswordHash,Role,IsActive FROM USER_ACCOUNT WHERE Username=TRIM(p_username);
 -- Application verifies the password and creates the session. Never expose this record publicly.
 
+END$$
+
+DROP PROCEDURE IF EXISTS sp_redeem_recovery$$
+CREATE PROCEDURE sp_redeem_recovery(IN p_username VARCHAR(50), IN p_digest VARBINARY(32), IN p_new_hash VARCHAR(255))
+SQL SECURITY DEFINER
+BEGIN
+DECLARE v_id INT DEFAULT NULL;
+DECLARE v_count INT DEFAULT 0;
+DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+IF p_new_hash IS NULL OR p_new_hash NOT LIKE '$argon2id$%' OR p_digest IS NULL OR LENGTH(p_digest)<>32 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='The username or recovery code is invalid, expired, or already used.';
+END IF;
+START TRANSACTION;
+SELECT AccountID INTO v_id FROM USER_ACCOUNT WHERE Username=p_username AND IsActive=TRUE FOR UPDATE;
+UPDATE USER_ACCOUNT u JOIN ACCOUNT_RECOVERY r ON r.AccountID=u.AccountID
+SET u.PasswordHash=p_new_hash
+WHERE u.AccountID=v_id AND r.CodeDigest=UNHEX(SHA2(p_digest,256)) AND r.ExpiresAt>UTC_TIMESTAMP(6)
+  AND r.IssuedPassword=UNHEX(SHA2(u.PasswordHash,256)) AND r.IssuedRole=u.Role;
+SET v_count=ROW_COUNT();
+IF v_count<>1 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='The username or recovery code is invalid, expired, or already used.';
+END IF;
+DELETE FROM ACCOUNT_RECOVERY WHERE AccountID=v_id;
+COMMIT;
 END$$
 
 DROP PROCEDURE IF EXISTS sp_find_available_halls$$
@@ -1320,6 +1354,7 @@ GRANT EXECUTE ON PROCEDURE hallsync_db.sp_set_hall_facility TO 'hallsync_applica
 GRANT EXECUTE ON PROCEDURE hallsync_db.sp_register_student TO 'hallsync_application';
 GRANT EXECUTE ON PROCEDURE hallsync_db.sp_provision_account TO 'hallsync_application';
 GRANT EXECUTE ON PROCEDURE hallsync_db.sp_get_login_record TO 'hallsync_application';
+GRANT EXECUTE ON PROCEDURE hallsync_db.sp_redeem_recovery TO 'hallsync_application';
 GRANT EXECUTE ON PROCEDURE hallsync_db.sp_find_available_halls TO 'hallsync_application';
 GRANT EXECUTE ON PROCEDURE hallsync_db.sp_add_department TO 'hallsync_application';
 GRANT EXECUTE ON PROCEDURE hallsync_db.sp_add_building TO 'hallsync_application';
@@ -1358,15 +1393,15 @@ GRANT EXECUTE ON PROCEDURE hallsync_db.sp_remove_hall TO 'hallsync_application';
 
 -- SECTION 8: READ-ONLY VERIFICATION
 -- Metadata and integrity inspection. These statements only read data.
-SELECT 'Base tables' AS ObjectType,COUNT(*) AS ActualCount,13 AS ExpectedCount
+SELECT 'Base tables' AS ObjectType,COUNT(*) AS ActualCount,14 AS ExpectedCount
 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'
-UNION ALL SELECT 'Columns',COUNT(*),80 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name IN (SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE')
-UNION ALL SELECT 'Primary keys',COUNT(*),13 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='PRIMARY KEY'
-UNION ALL SELECT 'Foreign keys',COUNT(*),19 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='FOREIGN KEY'
+UNION ALL SELECT 'Columns',COUNT(*),85 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name IN (SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE')
+UNION ALL SELECT 'Primary keys',COUNT(*),14 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='PRIMARY KEY'
+UNION ALL SELECT 'Foreign keys',COUNT(*),20 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='FOREIGN KEY'
 UNION ALL SELECT 'Other unique keys',COUNT(*),8 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='UNIQUE'
 UNION ALL SELECT 'CHECK constraints',COUNT(*),35 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='CHECK'
 UNION ALL SELECT 'Views',COUNT(*),4 FROM information_schema.views WHERE table_schema=DATABASE()
-UNION ALL SELECT 'Procedures',COUNT(*),37 FROM information_schema.routines WHERE routine_schema=DATABASE() AND routine_type='PROCEDURE';
+UNION ALL SELECT 'Procedures',COUNT(*),38 FROM information_schema.routines WHERE routine_schema=DATABASE() AND routine_type='PROCEDURE';
 
 SELECT TABLE_NAME,GROUP_CONCAT(COLUMN_NAME ORDER BY ORDINAL_POSITION) AS PrimaryKeyColumns
 FROM information_schema.key_column_usage WHERE table_schema=DATABASE() AND constraint_name='PRIMARY'

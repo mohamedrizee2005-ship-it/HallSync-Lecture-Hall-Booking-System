@@ -161,6 +161,7 @@ public final class DatabaseIntegration {
                 query(c, "RENAME TABLE ACCOUNT_APPLICATION TO LECTURER_APPLICATION");
                 query(c, "ALTER TABLE LECTURER_APPLICATION DROP COLUMN RequestedRole");
                 query(c, "DROP TABLE ROOM_ISSUE");
+                query(c, "DROP TABLE ACCOUNT_RECOVERY");
                 install(c, schema, role, login, true);
                 check("Legacy migration preserves accounts, password hashes, departments, buildings and bookings",
                         before.equals(snapshot(c, "USER_ACCOUNT", "BOOKING", "DEPARTMENT", "BUILDING")));
@@ -174,6 +175,7 @@ public final class DatabaseIntegration {
                     fixtureAccounts(c, env);
                     runJava("DepartmentIntegrationCheck", temp, config, env);
                     runJava("FullApplicationIntegrationCheck", temp, config, env);
+                    runJava("RecoveryIntegrationCheck", temp, config, env);
                     query(c, "DELETE FROM DEPARTMENT WHERE DepartmentName='Chemistry'");
                     query(c, "DELETE FROM BUILDING WHERE BuildingCode='B1'");
                     runJava("WebIntegrationCheck", temp, config, env);

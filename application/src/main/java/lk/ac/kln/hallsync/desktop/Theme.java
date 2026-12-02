@@ -2,8 +2,9 @@ package lk.ac.kln.hallsync.desktop;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
-import javax.swing.border.AbstractBorder;
+import javax.swing.Painter;
 import javax.swing.plaf.ColorUIResource;
+import javax.swing.plaf.nimbus.NimbusLookAndFeel;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.geom.RoundRectangle2D;
@@ -28,15 +29,25 @@ final class Theme {
         onAccent = dark ? "#0a3027" : "#ffffff"; tint = dark ? "#204138" : "#e3f1e9";
         gold = dark ? "#f1d494" : "#79530d"; rose = dark ? "#ffb6a9" : "#944237";
     }
+    private static Color blend(Color left, Color right, float amount) {
+        return new Color((int)(left.getRed()*(1-amount)+right.getRed()*amount),
+                (int)(left.getGreen()*(1-amount)+right.getGreen()*amount),
+                (int)(left.getBlue()*(1-amount)+right.getBlue()*amount));
+    }
     static Color color(String hex) { return Color.decode(hex); }
-    static String sans() { return fontFamily("Segoe UI", "Inter", "SansSerif"); }
-    static String serif() { return fontFamily("Georgia", "DejaVu Serif", "Serif"); }
+    private static final String SANS = fontFamily("Segoe UI", "Inter", "SansSerif");
+    private static final String SERIF = fontFamily("Georgia", "DejaVu Serif", "Serif");
+    static String sans() { return SANS; }
+    static String serif() { return SERIF; }
     private static String fontFamily(String... choices) {
         var installed = java.util.List.of(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames());
         for (String family : choices) if (installed.contains(family)) return family;
         return choices[choices.length - 1];
     }
     void install() {
+        // Nimbus caches component painters and their derived colors for each look and feel.
+        try { UIManager.setLookAndFeel(new NimbusLookAndFeel()); }
+        catch (UnsupportedLookAndFeelException ignored) { }
         put("Panel.background", paper); put("Label.foreground", ink);
         put("control", surface); put("text", ink); put("nimbusBase", surface);
         put("nimbusLightBackground", field); put("nimbusFocus", accent);
@@ -49,7 +60,49 @@ final class Theme {
         }
         put("Table.alternateRowColor", surface);
         put("Table.selectionBackground", tint); put("Table.selectionForeground", ink);
+        put("HallSync.border", line); put("HallSync.accent", accent);
+        put("List.selectionBackground", dark ? "#285a50" : "#cde9de"); put("List.selectionForeground", ink);
+        put("List[Selected].textBackground", dark ? "#285a50" : "#cde9de");
+        put("List[Selected].textForeground", ink);
+        for (String name : java.util.List.of("TextField", "PasswordField")) {
+            UIManager.put(name + "[Enabled].backgroundPainter", fieldPainter(line, false));
+            UIManager.put(name + "[Focused].backgroundPainter", fieldPainter(accent, false));
+            UIManager.put(name + "[Disabled].backgroundPainter", fieldPainter(line, true));
+            put(name + ".caretForeground", ink);
+            put(name + ".selectionForeground", ink);
+            put(name + ".selectionBackground", tint);
+        }
     }
+    private Painter<JComponent> fieldPainter(String border, boolean disabled) {
+        return (g, component, w, h) -> {
+            var paint = (Graphics2D) g.create();
+            try {
+                smooth(paint);
+                paint.setColor(color(disabled ? surface : field));
+                paint.fillRoundRect(1, 1, w-2, h-2, 14, 14);
+                paint.setColor(color(border));
+                paint.setStroke(new BasicStroke(component.hasFocus() ? 1.4f : 1f));
+                paint.drawRoundRect(1, 1, w-3, h-3, 14, 14);
+            } finally { paint.dispose(); }
+        };
+    }
+
+    void paintBackdrop(Graphics context, int width, int height) {
+        if (width < 1 || height < 1) return;
+        var g = (Graphics2D) context.create();
+        try {
+            smooth(g);
+            g.setPaint(new GradientPaint(0, 0, color(paper), width, height, color(dark ? "#183431" : "#e4efec")));
+            g.fillRect(0, 0, width, height);
+            g.setColor(dark ? new Color(121,217,184,18) : new Color(28,112,89,21));
+            g.setStroke(new BasicStroke(1.2f));
+            for (int ring = 0; ring < 7; ring++) {
+                int diameter = 150 + ring * 38;
+                g.drawOval(width - diameter / 2, 42 - diameter / 2, diameter, diameter);
+            }
+        } finally { g.dispose(); }
+    }
+
     private void put(String key, String hex) { UIManager.put(key, new ColorUIResource(color(hex))); }
     JLabel label(String text, int size, String color, boolean bold) {
         var label = new JLabel(text);
@@ -84,13 +137,30 @@ final class Theme {
     }
     private JButton styledButton(String label, String fill, String hot, String foreground, String edge, Runnable action) {
         var button = new JButton(label) {
+            private float glow;
+            private final Timer motion = new Timer(16, e -> {
+                float target = isEnabled() && getModel().isRollover() ? 1f : 0f;
+                glow += Math.copySign(Math.min(.16f, Math.abs(target-glow)), target-glow);
+                if (!isShowing() || Math.abs(target-glow)<.001f) ((Timer)e.getSource()).stop();
+                repaint();
+            });
+            {
+                setRolloverEnabled(true);
+                getModel().addChangeListener(e -> {
+                    if (Boolean.getBoolean("hallsync.reducedMotion")) glow = getModel().isRollover() ? 1 : 0;
+                    else if (isShowing() && !motion.isRunning()) motion.start();
+                });
+            }
             @Override protected void paintComponent(Graphics graphics) {
                 Graphics2D g = (Graphics2D) graphics.create();
                 smooth(g);
-                g.setColor(color(getModel().isRollover() ? hot : fill));
-                g.fillRoundRect(1, 1, getWidth() - 2, getHeight() - 2, 10, 10);
+                Color base = blend(color(fill), color(hot), glow);
+                g.setColor(new Color(0,0,0,dark ? 61 : 30));
+                g.fillRoundRect(1,3,getWidth()-2,getHeight()-3,13,13);
+                g.setPaint(new GradientPaint(0,1,base,0,Math.max(2,getHeight()-3),blend(base, Color.BLACK, getModel().isPressed() ? .16f : .065f)));
+                g.fillRoundRect(1, 1, getWidth() - 2, getHeight() - 4, 13, 13);
                 g.setColor(color(isFocusOwner() ? accent : edge));
-                g.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 10, 10);
+                g.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 5, 13, 13);
                 g.dispose();
                 super.paintComponent(graphics);
             }
@@ -109,12 +179,19 @@ final class Theme {
             @Override protected void paintComponent(Graphics graphics) {
                 var g = (Graphics2D) graphics.create();
                 smooth(g);
-                g.setColor(color(dark ? "#0a151b" : "#e9efeb"));
-                g.fillRoundRect(0, 2, getWidth() - 1, getHeight() - 2, 18, 18);
-                g.setColor(color(surface));
-                g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 3, 18, 18);
+                int w = getWidth(), h = getHeight();
+                if (w < 4 || h < 8) { g.dispose(); return; }
+                for (int i = 5; i >= 1; i--) {
+                    g.setColor(new Color(0,0,0,dark ? 24 : 10));
+                    g.fillRoundRect(i-1, i, w-i*2+1, h-i, 25, 25);
+                }
+                Color top = color(dark ? "#203942" : "#ffffff");
+                g.setPaint(new GradientPaint(0,0,top,w,h,color(surface)));
+                g.fillRoundRect(0, 0, w-1, h-5, 24, 24);
                 g.setColor(color(line));
-                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 3, 18, 18);
+                g.drawRoundRect(0, 0, w-1, h-6, 24, 24);
+                g.setColor(dark ? new Color(121,217,184,80) : new Color(28,112,89,51));
+                g.drawLine(20,1,Math.min(w-20,110),1);
                 g.dispose();
             }
         };

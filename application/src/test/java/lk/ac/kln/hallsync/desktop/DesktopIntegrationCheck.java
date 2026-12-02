@@ -276,12 +276,116 @@ public final class DesktopIntegrationCheck {
                     "Print renderer stops at the end of the report");
         } finally { graphics.dispose(); }
     }
+    private static void verifyPopupThemes() throws Exception {
+        fx(() -> {
+            input("Username").setText("swing_first");
+            field(controls(JComboBox.class), "Department").setSelectedIndex(1);
+            return null;
+        });
+        String switchMode = fx(() -> enabled("Light mode") ? "Light mode" : "Dark mode");
+        verifyPopup(switchMode.equals("Light mode") ? "dark" : "light");
+        click(switchMode);
+        String opposite = switchMode.equals("Light mode") ? "Dark mode" : "Light mode";
+        await(() -> enabled(opposite) && enabled("Back to sign in"));
+        check(fx(() -> "swing_first".equals(input("Username").getText())
+                && field(controls(JComboBox.class), "Department").getSelectedIndex() == 1),
+                "Switching theme preserves the setup username and department");
+        verifyPopup(opposite.equals("Light mode") ? "dark" : "light");
+        click(opposite);
+        await(() -> enabled(switchMode) && enabled("Back to sign in"));
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static void verifyPopup(String mode) throws Exception {
+        fx(() -> {
+            JComboBox department = field(controls(JComboBox.class), "Department");
+            department.requestFocusInWindow();
+            department.showPopup();
+            return null;
+        });
+        await(() -> field(controls(JComboBox.class), "Department").isPopupVisible());
+        var pixels = fx(() -> {
+            JComboBox department = field(controls(JComboBox.class), "Department");
+            var popup = (javax.swing.plaf.basic.ComboPopup) department.getUI().getAccessibleChild(department, 0);
+            JList list = popup.getList();
+            var samples = new java.util.ArrayList<PopupSample>();
+            for (boolean selected : new boolean[]{false, true}) {
+                var row = (JLabel) department.getRenderer().getListCellRendererComponent(list, department.getItemAt(1), 1, selected, false);
+                double a = luminance(row.getForeground()), b = luminance(row.getBackground());
+                check(row.isOpaque() && (Math.max(a,b)+.05)/(Math.min(a,b)+.05) >= 4.5,
+                        mode + " department popup text meets contrast for " + (selected ? "selected" : "unselected") + " rows");
+                int index = list.getSelectedIndex() + (selected ? 0 : 1);
+                Rectangle cell = list.getCellBounds(index, index);
+                var point = new Point(cell.x + cell.width - 20, cell.y + cell.height / 2);
+                SwingUtilities.convertPointToScreen(point, list);
+                samples.add(new PopupSample(point, row.getBackground()));
+            }
+            return samples;
+        });
+        var robot = new Robot();
+        robot.waitForIdle();
+        for (PopupSample sample : pixels) {
+            check(sample.color().equals(robot.getPixelColor(sample.point().x, sample.point().y)),
+                    mode + " department popup paints the expected row background on screen");
+        }
+        Rectangle bounds = fx(() -> stage.getBounds());
+        ImageIO.write(robot.createScreenCapture(bounds), "png",
+                Path.of("application", "target", "swing-popup-" + mode + ".png").toFile());
+        fx(() -> { field(controls(JComboBox.class), "Department").hidePopup(); return null; });
+    }
+
+    private record PopupSample(Point point, Color color) { }
+
+    private static double luminance(Color color) {
+        return .2126 * linear(color.getRed()) + .7152 * linear(color.getGreen()) + .0722 * linear(color.getBlue());
+    }
+
+    private static double linear(int value) {
+        double normalized = value / 255.0;
+        return normalized <= .04045 ? normalized / 12.92 : Math.pow((normalized + .055) / 1.055, 2.4);
+    }
+
+    private static void recoverFirstAdministrator() throws Exception {
+        click("Sign out");
+        click("Forgot password?");
+        await(() -> enabled("Reset password"));
+        capture("account-recovery");
+        click("Local database operator");
+        click("Issue a recovery code");
+        await(() -> enabled("Generate code"));
+        fx(() -> {
+            input("HallSync username").setText("swing_first");
+            input("MySQL admin username").setText(System.getenv("HALLSYNC_BOOTSTRAP_TEST_USER"));
+            field(controls(JPasswordField.class), "MySQL admin password").setText(System.getenv("HALLSYNC_BOOTSTRAP_TEST_PASSWORD"));
+            controls(JCheckBox.class).stream().filter(Component::isShowing).findFirst().orElseThrow().doClick();
+            return null;
+        });
+        click("Generate code");
+        await(() -> dialogButton("Done").isPresent());
+        String code = fx(() -> field(dialogControls(JTextField.class), "One-time code").getText());
+        dialogClick("Done");
+        await(() -> enabled("Reset password"));
+        String next = "Swing-recovery-test-" + UUID.randomUUID();
+        fx(() -> {
+            input("HallSync username").setText("swing_first");
+            field(controls(JPasswordField.class), "Recovery code").setText(code);
+            field(controls(JPasswordField.class), "New password").setText(next);
+            field(controls(JPasswordField.class), "Repeat new password").setText(next);
+            return null;
+        });
+        click("Reset password");
+        await(() -> enabled("Sign in to HallSync"));
+        login("swing_first", next);
+        check(fx(() -> enabled("Booking approvals")), "An administrator can recover the original account through the Swing screens");
+    }
+
     private static void bootstrap(Path config) throws Exception {
         open(config);
         click("Local installation setup");
         click("Create administrator");
         await(() -> controls(JPasswordField.class).stream().anyMatch(f -> "MySQL admin password".equals(accessible(f))));
         capture("administrator-setup");
+        verifyPopupThemes();
         fx(() -> {
             input("MySQL admin username").setText(System.getenv("HALLSYNC_BOOTSTRAP_TEST_USER"));
             field(controls(JPasswordField.class), "MySQL admin password").setText(System.getenv("HALLSYNC_BOOTSTRAP_TEST_PASSWORD"));
@@ -296,6 +400,7 @@ public final class DesktopIntegrationCheck {
         await(() -> enabled("Sign in to HallSync"));
         login("swing_first");
         check(fx(() -> enabled("Booking approvals")), "The first administrator can sign in and access staff controls");
+        recoverFirstAdministrator();
     }
 
     private static void register(boolean lecturer) throws Exception {
@@ -353,10 +458,14 @@ public final class DesktopIntegrationCheck {
     }
 
     private static void login(String username) throws Exception {
+        login(username, System.getenv("HALLSYNC_APPLICATION_TEST_PASSWORD"));
+    }
+
+    private static void login(String username, String credential) throws Exception {
         await(() -> enabled("Sign in to HallSync"));
         fx(() -> {
             input("Username").setText(username);
-            controls(JPasswordField.class).getFirst().setText(System.getenv("HALLSYNC_APPLICATION_TEST_PASSWORD"));
+            controls(JPasswordField.class).getFirst().setText(credential);
             return null;
         });
         click("Sign in to HallSync");
