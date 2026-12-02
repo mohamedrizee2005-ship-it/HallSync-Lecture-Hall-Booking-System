@@ -157,10 +157,12 @@ public final class DesktopIntegrationCheck {
             dialogClick("Continue");
             check(fx(() -> dialogControls(Label.class).stream().anyMatch(l -> l.getText().contains("Select a course and at least one student group"))),
                     "Lecture requests explain the required course and groups");
+            // A native ScrollPane attaches its checkbox content during the next JavaFX layout pulse.
+            await(() -> dialogControls(CheckBox.class).stream().anyMatch(DesktopIntegrationCheck::shown));
             fx(() -> {
                 var courses = dialogControls(ComboBox.class).stream().filter(c -> "Course unit".equals(c.getAccessibleText())).findFirst().orElseThrow();
                 courses.getSelectionModel().select(1);
-                dialogControls(CheckBox.class).stream().filter(c -> c.isVisible() && c.getScene() != null).findFirst().orElseThrow().fire();
+                dialogControls(CheckBox.class).stream().filter(DesktopIntegrationCheck::shown).findFirst().orElseThrow().fire();
                 return null;
             });
             dialogClick("Continue");
