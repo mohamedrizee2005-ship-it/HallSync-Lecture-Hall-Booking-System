@@ -1358,15 +1358,15 @@ GRANT EXECUTE ON PROCEDURE hallsync_db.sp_remove_hall TO 'hallsync_application';
 
 -- SECTION 8: READ-ONLY VERIFICATION
 -- Metadata and integrity inspection. These statements only read data.
-SELECT 'Base tables' AS ObjectType,COUNT(*) AS ActualCount,12 AS ExpectedCount
+SELECT 'Base tables' AS ObjectType,COUNT(*) AS ActualCount,13 AS ExpectedCount
 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'
-UNION ALL SELECT 'Columns',COUNT(*),69 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name IN (SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE')
-UNION ALL SELECT 'Primary keys',COUNT(*),12 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='PRIMARY KEY'
-UNION ALL SELECT 'Foreign keys',COUNT(*),16 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='FOREIGN KEY'
+UNION ALL SELECT 'Columns',COUNT(*),80 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name IN (SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE')
+UNION ALL SELECT 'Primary keys',COUNT(*),13 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='PRIMARY KEY'
+UNION ALL SELECT 'Foreign keys',COUNT(*),19 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='FOREIGN KEY'
 UNION ALL SELECT 'Other unique keys',COUNT(*),8 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='UNIQUE'
-UNION ALL SELECT 'CHECK constraints',COUNT(*),32 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='CHECK'
+UNION ALL SELECT 'CHECK constraints',COUNT(*),35 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND constraint_type='CHECK'
 UNION ALL SELECT 'Views',COUNT(*),4 FROM information_schema.views WHERE table_schema=DATABASE()
-UNION ALL SELECT 'Procedures',COUNT(*),30 FROM information_schema.routines WHERE routine_schema=DATABASE() AND routine_type='PROCEDURE';
+UNION ALL SELECT 'Procedures',COUNT(*),37 FROM information_schema.routines WHERE routine_schema=DATABASE() AND routine_type='PROCEDURE';
 
 SELECT TABLE_NAME,GROUP_CONCAT(COLUMN_NAME ORDER BY ORDINAL_POSITION) AS PrimaryKeyColumns
 FROM information_schema.key_column_usage WHERE table_schema=DATABASE() AND constraint_name='PRIMARY'
@@ -1397,4 +1397,4 @@ WHERE k.BookingStatus='Approved' AND TIMESTAMP(k.BookingDate,k.EndTime)>CURRENT_
 CREATE USER IF NOT EXISTS 'hallsync_app'@'127.0.0.1' IDENTIFIED BY RANDOM PASSWORD REQUIRE SSL;
 GRANT 'hallsync_application' TO 'hallsync_app'@'127.0.0.1';
 SET DEFAULT ROLE 'hallsync_application' TO 'hallsync_app'@'127.0.0.1';
-SELECT 'HallSync 3.0 ready. Keep any generated password private. Restart run_hallsync.cmd.' AS SetupResult;
+SELECT 'HallSync 3.0 ready. Use the generated password column in the CREATE USER result grid for hallsync_app. If missing, follow Connection help in README.md.' AS SetupResult;

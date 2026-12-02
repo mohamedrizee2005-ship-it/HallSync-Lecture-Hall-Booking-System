@@ -3,15 +3,19 @@ package lk.ac.kln.hallsync.desktop;
 import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
 import javafx.application.Application;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.value.ObservableBooleanValue;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
-import javafx.scene.paint.Color;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.text.Font;
 import javafx.stage.Modality;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import lk.ac.kln.hallsync.ApplicationServices;
@@ -52,6 +56,8 @@ public final class DesktopApplication extends Application {
     private LocalConnection connection;
     private AuthenticatedUser user;
     private Theme theme;
+    private final SimpleStringProperty themeAction = new SimpleStringProperty();
+    private Label authMessage;
     private Workspace workspace;
     private Node notice;
     private String authView = "Sign in";
@@ -68,11 +74,14 @@ public final class DesktopApplication extends Application {
         stage = window;
         settings = config;
         theme = new Theme(preferences.getBoolean("dark", true));
+        themeAction.set(theme.dark ? "Light mode" : "Dark mode");
         stage.setTitle("HallSync | University of Kelaniya");
         stage.getIcons().add(Theme.photo("kelaniya-campus.jpg"));
-        stage.setMinWidth(650);
-        stage.setMinHeight(560);
-        stage.setScene(new Scene(frame, 1260, 820));
+        var display = Screen.getPrimary().getVisualBounds();
+        stage.setMinWidth(Math.min(620, display.getWidth()));
+        stage.setMinHeight(Math.min(490, display.getHeight() - 45));
+        stage.setScene(new Scene(frame, Math.min(1260, display.getWidth() - 24),
+                Math.min(820, display.getHeight() - 66)));
         hideNotice.setOnFinished(e -> {
             if (notice != null) frame.getChildren().remove(notice);
         });
@@ -116,10 +125,12 @@ public final class DesktopApplication extends Application {
     }
 
     private Node authLayout(VBox form) {
-        form.setMaxWidth(authView.equals("Sign in") ? 430 : 550);
-        form.setPadding(new Insets(34));
+        form.setMaxWidth(authView.equals("Sign in") ? 458 : 516);
+        form.setPadding(new Insets(26));
+        form.setStyle("-fx-background-color:-hs-surface;-fx-border-color:-hs-line;-fx-background-radius:16;-fx-border-radius:16;");
         var formHolder = new VBox(form);
         formHolder.setAlignment(Pos.CENTER);
+        formHolder.setPadding(new Insets(24));
         var scroll = scroll(formHolder);
         scroll.setFitToHeight(true);
         var copy = new VBox(20);
@@ -144,7 +155,7 @@ public final class DesktopApplication extends Application {
         var photo = Theme.photoPanel("kelaniya-campus.jpg", brandPanel);
         photo.setMinWidth(0);
         photo.prefWidthProperty().bind(frame.widthProperty().multiply(.50));
-        photo.visibleProperty().bind(frame.widthProperty().greaterThan(1000));
+        photo.visibleProperty().bind(frame.widthProperty().greaterThanOrEqualTo(920));
         photo.managedProperty().bind(photo.visibleProperty());
         HBox.setHgrow(scroll, Priority.ALWAYS);
         var layout = new HBox(photo, scroll);
@@ -153,26 +164,38 @@ public final class DesktopApplication extends Application {
     }
 
     private VBox authForm(String eyebrow, String title, String subtitle) {
-        return new VBox(12, row(theme.eyebrow(eyebrow), themeButton()), theme.title(title),
-                theme.paragraph(subtitle));
+        var spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        var institution = theme.label("University of Kelaniya", 14, theme.ink, true);
+        institution.visibleProperty().bind(frame.widthProperty().lessThan(920));
+        institution.managedProperty().bind(institution.visibleProperty());
+        var tools = row(theme.eyebrow(eyebrow), spacer, themeButton());
+        authMessage = theme.paragraph("");
+        authMessage.setStyle("-fx-text-fill:-hs-rose;-fx-background-color:-hs-rose-bg;-fx-padding:9 12;-fx-background-radius:7;");
+        authMessage.visibleProperty().bind(authMessage.textProperty().isNotEmpty());
+        authMessage.managedProperty().bind(authMessage.visibleProperty());
+        return new VBox(12, institution, tools, theme.title(title), theme.paragraph(subtitle), authMessage);
     }
 
     Button themeButton() {
-        return theme.button(theme.dark ? "Light mode" : "Dark mode", false, () -> {
-            if (running) return;
+        var toggle = theme.button("", false, () -> {
             theme = new Theme(!theme.dark);
             preferences.putBoolean("dark", theme.dark);
-            if (workspace == null) auth(authView);
-            else workspace.redraw();
+            themeAction.set(theme.dark ? "Light mode" : "Dark mode");
+            theme.root(frame);
         });
+        toggle.textProperty().bind(themeAction);
+        return toggle;
     }
 
     private void connectionPage() {
-        var form = authForm("YOUR WORKSPACE", "One connection.\nEverything in sync.",
-                "Connect HallSync to your local MySQL database.");
+        var form = authForm("LOCAL SETUP", "Connect to MySQL",
+                "Use the connection account created by HallSync_Setup.sql on this computer.");
         if (connection.hasFile()) {
             form.getChildren().addAll(theme.paragraph(connection.problem()),
-                    theme.button("Check again", true, this::reloadConnection));
+                    theme.button("Check again", true, this::reloadConnection),
+                    theme.paragraph("If you changed the connection password, close HallSync, move this settings file to a private folder, then start HallSync again."),
+                    theme.paragraph(settings.toAbsolutePath().normalize().toString()));
         } else {
             var url = text("jdbc:mysql://127.0.0.1:3306/hallsync_db");
             var username = text("hallsync_app");
@@ -182,17 +205,45 @@ public final class DesktopApplication extends Application {
                 withPassword(secret, password -> connection.connect(address, name, password),
                         () -> auth("Sign in"));
             });
+            connect.setMaxWidth(Double.MAX_VALUE);
             connect.setDefaultButton(true);
-            form.getChildren().addAll(field("Database address", url), field("Connection username", username),
-                    password("Connection password", secret), connect,
-                    theme.paragraph("First installation? Run database/HallSync_Setup.sql in MySQL Workbench."));
+            var settingsPane = disclosure("Database address and username",
+                    new VBox(10, field("Database address", url), field("Connection username", username)));
+            var account = theme.paragraph("MySQL account  ·  hallsync_app");
+            account.textProperty().bind(javafx.beans.binding.Bindings.concat("MySQL account  ·  ", username.textProperty()));
+            form.getChildren().addAll(account, password("Connection password", secret), connect, settingsPane);
         }
+        form.getChildren().add(passwordHelp());
         show(authLayout(form));
     }
 
+    private TitledPane passwordHelp() {
+        String sql = "ALTER USER 'hallsync_app'@'127.0.0.1' IDENTIFIED BY RANDOM PASSWORD;";
+        var statement = new TextArea(sql);
+        statement.setEditable(false);
+        statement.setWrapText(true);
+        statement.setPrefRowCount(2);
+        statement.setAccessibleText("SQL to generate a new connection password");
+        var copy = theme.button("Copy SQL", false, () -> {
+            var data = new ClipboardContent();
+            data.putString(sql);
+            if (Clipboard.getSystemClipboard().setContent(data)) notifyUser("SQL copied.", false);
+        });
+        return disclosure("Can’t find the generated password?", new VBox(8,
+                theme.paragraph("In Workbench, open the local root connection and look for the generated password column in the CREATE USER result grid."),
+                theme.paragraph("If you need a replacement, open a new SQL tab and run this statement once. Copy the new password from its result grid and use it here."),
+                statement, copy));
+    }
+
+    private static TitledPane disclosure(String title, Node node) {
+        var pane = new TitledPane(title, node);
+        pane.setExpanded(false);
+        return pane;
+    }
+
     private void loginPage() {
-        var form = authForm("YOUR CAMPUS, IN SYNC", "Welcome back.",
-                "Sign in to find a space and make your day happen.");
+        var form = authForm("HALLSYNC", "Welcome back",
+                "Sign in with your HallSync username and password.");
         var username = text("");
         var secret = new PasswordField();
         var signIn = theme.button("Sign in to HallSync", true, () -> {
@@ -218,10 +269,9 @@ public final class DesktopApplication extends Application {
         });
         signIn.setDefaultButton(true);
         signIn.setMaxWidth(Double.MAX_VALUE);
-        var setup = new TitledPane("Local installation setup",
+        var setup = disclosure("Local installation setup",
                 theme.button("Create administrator", false, () -> auth("Administrator")));
-        setup.setExpanded(false);
-        form.getChildren().addAll(field("Username", username), password("Password", secret), signIn,
+        form.getChildren().addAll(field("Username", username), password("Password", secret), signIn, new Separator(),
                 theme.eyebrow("NEW TO HALLSYNC?"),
                 new FlowPane(7, 7, theme.button("Create a student account", false, () -> register("Student")),
                         theme.button("Register as a lecturer", false, () -> register("Lecturer"))), setup);
@@ -238,7 +288,7 @@ public final class DesktopApplication extends Application {
 
     private void accountPage(String role, List<LookupOption> departments) {
         boolean administrator = role.equals("Administrator"), lecturer = role.equals("Lecturer");
-        String title = administrator ? "Set up your administrator" : lecturer ? "Join as a lecturer." : "Create your student account.";
+        String title = administrator ? "Set up your administrator" : lecturer ? "Register as a lecturer" : "Create your student account";
         var form = authForm(role.toUpperCase(java.util.Locale.ROOT) + " SETUP", title,
                 administrator ? "Create the first usable administrator account."
                         : "Your account can sign in after administrator verification.");
@@ -252,12 +302,13 @@ public final class DesktopApplication extends Application {
         var secret = new PasswordField();
         var confirmation = new PasswordField();
         if (administrator) form.getChildren().addAll(
-                theme.paragraph("MySQL administrator access is required. These credentials are used once."),
+                theme.paragraph("Enter the root password you use to open this MySQL server in Workbench. Then choose a separate password for your HallSync account."),
                 field("MySQL admin username", dbUser), password("MySQL admin password", dbSecret));
         form.getChildren().addAll(field("Full name", fullName), field("Email address", email),
                 field("Username", username), field("Department", department));
         if (lecturer) form.getChildren().add(field("Staff ID", staffId));
-        form.getChildren().addAll(password("Choose a password", secret), field("Confirm password", confirmation));
+        form.getChildren().addAll(password("Choose a password", secret), theme.paragraph("Use 8–128 characters for your HallSync sign-in."),
+                field("Confirm password", confirmation));
         var submit = theme.button(administrator ? "Create administrator" : "Submit " + role.toLowerCase(java.util.Locale.ROOT) + " application", true, () -> {
             if (!secret.getText().equals(confirmation.getText())) {
                 notifyUser("The passwords do not match.", true);
@@ -323,7 +374,6 @@ public final class DesktopApplication extends Application {
 
     void show(Node content) {
         theme.root(frame);
-        frame.setBackground(new Background(new BackgroundFill(Color.web(theme.paper), CornerRadii.EMPTY, Insets.EMPTY)));
         frame.getChildren().setAll(content);
         var fade = new FadeTransition(Duration.millis(150), content);
         fade.setFromValue(0.86);
@@ -334,6 +384,7 @@ public final class DesktopApplication extends Application {
     ScrollPane scroll(Node content) {
         var scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setStyle("-fx-background-color:transparent;-fx-background-insets:0;-fx-padding:0;");
         return scroll;
     }
@@ -379,6 +430,11 @@ public final class DesktopApplication extends Application {
     }
 
     void edit(String title, VBox fields, String actionText, Supplier<Change> build, Runnable after) {
+        edit(title, fields, actionText, build, after, null);
+    }
+
+    void edit(String title, VBox fields, String actionText, Supplier<Change> build, Runnable after,
+              ObservableBooleanValue finalStep, Button... navigation) {
         var dialog = new Stage();
         dialog.initOwner(stage);
         dialog.initModality(Modality.WINDOW_MODAL);
@@ -397,8 +453,7 @@ public final class DesktopApplication extends Application {
             error.setManaged(true);
             error.setVisible(true);
         };
-        var controls = new VBox(12);
-        controls.setPadding(new Insets(22));
+        var controls = new BorderPane();
         var submit = theme.button(actionText, true, () -> {
             try {
                 Change change = build.get();
@@ -408,14 +463,31 @@ public final class DesktopApplication extends Application {
                 }, showError);
             } catch (RuntimeException ex) { showError.accept(ex); }
         });
-        submit.setDefaultButton(true);
-        controls.getChildren().addAll(theme.title(title), fields, error,
-                row(submit, theme.button("Cancel", false, dialog::close)));
+        if (finalStep == null) submit.setDefaultButton(true);
+        else {
+            submit.visibleProperty().bind(finalStep);
+            submit.managedProperty().bind(finalStep);
+            submit.defaultButtonProperty().bind(finalStep);
+        }
+        var cancel = theme.button("Cancel", false, dialog::close);
+        cancel.setCancelButton(true);
+        var spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        var actions = row(cancel, spacer);
+        actions.getChildren().addAll(navigation);
+        actions.getChildren().add(submit);
+        var footer = new VBox(8, error, actions);
+        footer.setPadding(new Insets(12, 22, 15, 22));
+        footer.setStyle("-fx-background-color:-hs-surface;-fx-border-color:-hs-line transparent transparent transparent;");
+        var heading = theme.title(title);
+        heading.setPadding(new Insets(17, 22, 12, 22));
+        var inner = new VBox(fields);
+        inner.setPadding(new Insets(8, 22, 18, 22));
+        controls.setTop(heading);
+        controls.setCenter(scroll(inner));
+        controls.setBottom(footer);
         theme.root(controls);
-        controls.setBackground(new Background(new BackgroundFill(Color.web(theme.paper), CornerRadii.EMPTY, Insets.EMPTY)));
-        var scroll = scroll(controls);
-        theme.root(scroll);
-        dialog.setScene(new Scene(scroll, 590, Math.min(680, stage.getHeight() - 30)));
+        dialog.setScene(new Scene(controls, Math.min(590, stage.getWidth() - 32), Math.min(670, stage.getHeight() - 55)));
         dialog.setMinWidth(420);
         dialog.setMinHeight(290);
         dialog.setOnCloseRequest(event -> { if (running) event.consume(); });
@@ -423,6 +495,10 @@ public final class DesktopApplication extends Application {
     }
 
     void notifyUser(String message, boolean error) {
+        if (error && user == null && authMessage != null && authMessage.getScene() == frame.getScene()) {
+            authMessage.setText(message);
+            return;
+        }
         if (notice != null) frame.getChildren().remove(notice);
         var label = theme.paragraph(message);
         if (error && user != null && message.startsWith("Sign in again")) logout();

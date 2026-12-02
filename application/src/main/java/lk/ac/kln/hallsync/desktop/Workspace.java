@@ -5,6 +5,8 @@ import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
@@ -97,44 +99,75 @@ final class Workspace {
         var body = app.scroll(content);
         VBox.setVgrow(body, Priority.ALWAYS);
         var user = app.user();
-        var name = t().label(user.getUsername() + "  ·  " + (app.admin() ? "Administrator" : user.getRole()), 12, t().ink, true);
-        name.setMaxWidth(230);
+        String role = app.admin() ? "Administrator" : user.getRole();
+        var name = t().label(user.getUsername(), 13, Theme.ink, true);
+        name.setMaxWidth(155);
+        name.setMinWidth(28);
         name.setTooltip(new Tooltip(user.getUsername()));
         var spring = new Region();
         HBox.setHgrow(spring, Priority.ALWAYS);
         var side = sidebar();
-        var menu = button("Menu", false, () -> {
-            side.setVisible(!side.isVisible());
-            side.setManaged(side.isVisible());
-        });
-        var header = row(menu, t().eyebrow("UNIVERSITY OF KELANIYA"), spring, name, app.themeButton());
-        header.setPadding(new Insets(12, 20, 12, 20));
-        header.setStyle("-fx-background-color:" + t().surface + ";-fx-border-color:transparent transparent " + t().line + " transparent;");
+        var compact = app.stage().widthProperty().lessThan(980);
+        side.visibleProperty().bind(compact.not());
+        side.managedProperty().bind(side.visibleProperty());
+        var menu = new MenuButton("Menu");
+        menu.setAccessibleText("Workspace menu");
+        menu.setMinHeight(35);
+        menu.visibleProperty().bind(compact);
+        menu.managedProperty().bind(compact);
+        for (String page : COMMON) if (!page.equals("My bookings") || app.canRequest()) addMenuPage(menu, page);
+        if (app.admin()) {
+            menu.getItems().add(new SeparatorMenuItem());
+            ADMIN.forEach(page -> addMenuPage(menu, page));
+        }
+        var signOut = new MenuItem("Sign out");
+        signOut.setOnAction(e -> app.logout());
+        menu.getItems().addAll(new SeparatorMenuItem(), signOut);
+        var identity = t().label("University of Kelaniya", 14, Theme.ink, true);
+        var header = row(menu, identity, spring, name, t().badge(role), app.themeButton());
+        header.setPadding(new Insets(10, 18, 10, 18));
+        header.setStyle("-fx-background-color:-hs-surface;-fx-border-color:transparent transparent -hs-line transparent;");
         var shell = new BorderPane(new VBox(header, body));
         shell.setLeft(side);
         app.show(shell);
         reload();
     }
 
+    private void addMenuPage(MenuButton menu, String page) {
+        var item = new MenuItem(page);
+        item.setOnAction(e -> open(page));
+        menu.getItems().add(item);
+    }
+
     private Node sidebar() {
-        var nav = new VBox(6);
+        var nav = new VBox(5);
         nav.setPadding(new Insets(19, 12, 16, 12));
         String background = "-fx-background:" + t().nav + ";-fx-background-color:" + t().nav + ";";
         nav.setStyle(background);
         var identity = row(Theme.mark(), new VBox(2, t().label("HallSync", 23, "#ffffff", true),
                 t().label("University of Kelaniya", 11, "#b8d3cb", false)));
         identity.setPadding(new Insets(0, 10, 12, 10));
-        nav.getChildren().addAll(identity, t().label("WORKSPACE", 10, "#a1bfb5", true));
+        nav.getChildren().addAll(identity, navHeading("Workspace"));
         for (String name : COMMON) if (!name.equals("My bookings") || app.canRequest()) nav.getChildren().add(navButton(name));
         if (app.admin()) {
-            nav.getChildren().add(t().label("ADMINISTRATION", 10, "#a1bfb5", true));
+            nav.getChildren().add(navHeading("Administration"));
             for (String name : ADMIN) nav.getChildren().add(navButton(name));
         }
+        var spacer = new Region();
+        VBox.setVgrow(spacer, Priority.ALWAYS);
+        nav.getChildren().addAll(spacer, new Separator());
         nav.getChildren().add(t().nav("Sign out", Theme.icon("M8 4H4v15h4 M8 11h12 M15 6l5 5-5 5", "#b4d9ce"), false, app::logout));
         var scroll = app.scroll(nav);
-        scroll.setPrefWidth(223);
+        scroll.setPrefWidth(221);
+        scroll.setFitToHeight(true);
         scroll.setStyle(background);
         return scroll;
+    }
+
+    private Label navHeading(String text) {
+        var heading = t().label(text.toUpperCase(Locale.ROOT), 10, "#b7cdc4", true);
+        heading.setPadding(new Insets(10, 12, 3, 12));
+        return heading;
     }
 
     private Button navButton(String name) {
@@ -148,7 +181,10 @@ final class Workspace {
     }
 
     void reload() {
-        content.getChildren().setAll(new ProgressIndicator(), t().paragraph("Loading " + current.toLowerCase(Locale.ROOT) + "…"));
+        if (current.equals("Find a hall")) availability = null;
+        var progress = new ProgressIndicator();
+        progress.setMaxSize(24, 24);
+        content.getChildren().setAll(row(progress, t().paragraph("Loading " + current.toLowerCase(Locale.ROOT) + "…")));
         app.task(app.authenticated(this::readCatalog), data -> {
             catalog = data;
             content.getChildren().clear();
@@ -171,9 +207,15 @@ final class Workspace {
     }
 
     void title(String label, String heading, String description, Node... actions) {
-        var row = new FlowPane(8, 8, actions);
-        row.getChildren().add(button("Refresh", false, this::reload));
-        body(new VBox(6, t().eyebrow(label), t().title(heading), t().paragraph(description), row));
+        var summary = new VBox(4, t().eyebrow(label), t().title(heading), t().paragraph(description));
+        HBox.setHgrow(summary, Priority.ALWAYS);
+        summary.setMinWidth(0);
+        var refresh = button("Refresh", false, this::reload);
+        refresh.setMinWidth(Region.USE_PREF_SIZE);
+        var headingRow = row(summary, refresh);
+        headingRow.setAlignment(Pos.TOP_LEFT);
+        if (actions.length == 0) body(headingRow);
+        else body(new VBox(12, headingRow, new FlowPane(8, 8, actions)));
     }
 
     void body(Node node) { content.getChildren().add(node); }
@@ -187,21 +229,22 @@ final class Workspace {
     private void overview() {
         int hour = now().getHour();
         String greeting = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
-        title("A LITTLE MORE ROOM FOR POSSIBILITY", "Good " + greeting + ", " + app.user().getUsername() + ".",
-                "Your spaces, schedules and campus, all in one place.",
-                button("Find a hall", true, () -> open("Find a hall")),
-                button("View schedule", false, () -> open("Schedule")),
-                app.canRequest() ? button("New booking", true, () -> bookingForm(null, null, List.of()))
-                        : button("Room reports", false, () -> open("Room reports")));
-        var heroLine = t().label("Find your space.\nMake it happen.", 33, "#ffffff", false);
-        heroLine.setFont(javafx.scene.text.Font.font(Theme.serif(), 33));
-        var intro = new VBox(12, t().label("SPACE FOR YOUR NEXT BIG IDEA", 11, "#e9d4a7", true),
-                heroLine, t().label("From focused tutorials to full-house lectures.", 13, "#d9e6df", false),
-                button("Explore available halls", true, () -> open("Find a hall")));
+        String role = app.admin() ? "Administrator" : app.user().getRole();
+        var greetingLine = t().label("Good " + greeting + ", " + app.user().getUsername(), 32, "#ffffff", false);
+        greetingLine.setFont(javafx.scene.text.Font.font(Theme.serif(), 32));
+        greetingLine.setMinWidth(0);
+        greetingLine.setTooltip(new Tooltip(app.user().getUsername()));
+        var date = today().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH));
+        var context = t().label(role + " workspace  ·  " + date, 13, "#ece1c3", true);
+        Button primary = app.admin() ? button("Review booking requests", true, () -> open("Booking approvals"))
+                : app.canRequest() ? button("New booking", true, () -> bookingForm(null, null, List.of()))
+                : button("Find a hall", true, () -> open("Find a hall"));
+        var shortcuts = new FlowPane(8, 8, primary, button("View schedule", false, () -> open("Schedule")));
+        var intro = new VBox(12, context, greetingLine, shortcuts);
         intro.setAlignment(Pos.CENTER_LEFT);
-        intro.setPadding(new Insets(25));
-        var hero = Theme.photoPanel("kelaniya-computing.jpg", intro);
-        hero.setMinHeight(190);
+        intro.setPadding(new Insets(23, 26, 23, 26));
+        var hero = Theme.photoCard("kelaniya-computing.jpg", intro);
+        hero.setMinHeight(156);
         body(hero);
         var section = new VBox(12);
         body(section);
@@ -227,11 +270,15 @@ final class Workspace {
                     app.canRequest() ? metric("Awaiting approval", pending) : metric("This week", result.weekCount()),
                     metric("Total seating", activeHalls().stream().mapToInt(LectureHall::capacity).sum()));
             var spaces = new FlowPane(12, 12);
-            activeHalls().stream().limit(3).map(this::hallCard).forEach(spaces.getChildren()::add);
-            section.getChildren().setAll(stats, t().label("On the agenda", 20, t().ink, true),
-                    table(result.agenda(), List.of("Hall", "Course", "Date", "Starts", "Ends", "Type"),
-                            e -> cells(e.hallLabel(), e.courseCode(), e.date(), e.start(), e.end(), e.type())),
-                    t().label("Spaces to bring ideas together.", 20, t().ink, true), spaces,
+            activeHalls().stream().limit(3).map(h -> hallCard(h, false)).forEach(spaces.getChildren()::add);
+            var agendaTable = table(result.agenda(), List.of("Hall", "Course", "Date", "Starts", "Ends", "Type"),
+                    e -> cells(e.hallLabel(), e.courseCode(), e.date(), e.start(), e.end(), e.type()));
+            agendaTable.setPlaceholder(t().paragraph(app.canRequest() && !app.admin()
+                    ? "Your upcoming approved sessions will appear here." : "There are no published sessions today."));
+            if (spaces.getChildren().isEmpty()) spaces.getChildren().add(t().paragraph(app.admin()
+                    ? "Add an active lecture hall in Campus manager to list it here." : "No active teaching spaces are listed yet."));
+            section.getChildren().setAll(stats, t().label("On the agenda", 20, Theme.ink, true), agendaTable,
+                    t().label("Campus spaces", 20, Theme.ink, true), spaces,
                     button("Browse all halls", false, () -> open("Find a hall")));
         });
     }
@@ -240,7 +287,8 @@ final class Workspace {
 
     VBox metric(String name, long value) {
         var card = t().card(t().eyebrow(name.toUpperCase(Locale.ROOT)), t().title(Long.toString(value)));
-        card.setMinWidth(170);
+        card.setMinWidth(152);
+        card.setPrefWidth(174);
         return card;
     }
 
@@ -249,19 +297,23 @@ final class Workspace {
     }
 
     private void spaces() {
-        title("FIND YOUR SPACE", "Find a hall.", "Choose the time, capacity and equipment you need.");
+        title("CAMPUS SPACES", "Find a hall", "Choose a date, time and number of seats to check availability.");
         var date = new DatePicker(availableDate);
         var start = text(availableStart);
         var end = text(availableEnd);
         var seats = text(attendance);
         var term = text("");
-        term.setPromptText("Hall number or building");
+        term.setPromptText("Hall or building");
         var building = lookup(catalog.buildingChoices(), null, true);
         var facility = lookup(catalog.facilityChoices(), null, true);
+        building.setPromptText("All buildings");
+        facility.setPromptText("Any equipment");
         var faculties = new ArrayList<String>();
         faculties.add("All faculties");
         for (var item : campusData.getAsJsonArray("faculties")) faculties.add(item.getAsJsonObject().get("name").getAsString());
         var faculty = choice(faculties, "All faculties");
+        var resultsHeading = t().label("", 20, Theme.ink, true);
+        var resultsHint = t().paragraph("");
         var results = new FlowPane(12, 12);
         results.prefWrapLengthProperty().bind(content.widthProperty().subtract(54));
         Runnable render = () -> {
@@ -290,9 +342,17 @@ final class Workspace {
                 if (!"All faculties".equals(selectedFaculty) && !allowedBuildings.contains(hall.buildingCode())) continue;
                 if (equipment != null && catalog.equipment().stream().noneMatch(e ->
                         e.hallId() == hall.id() && e.facilityId() == equipment && e.workingQuantity() > 0)) continue;
-                results.getChildren().add(hallCard(hall));
+                results.getChildren().add(hallCard(hall, availability != null));
             }
-            if (results.getChildren().isEmpty()) results.getChildren().add(t().paragraph("No halls match these filters."));
+            int count = results.getChildren().size();
+            String noun = count == 1 ? "hall" : "halls";
+            resultsHeading.setText(count + (availability == null ? " active " : " available ") + noun);
+            resultsHint.setText(availability == null ? "Check availability to see which halls are free for your time."
+                    : availableDate.format(DateTimeFormatter.ofPattern("EEE, d MMM uuuu", Locale.ENGLISH))
+                    + "  ·  " + availableStart + "–" + availableEnd + "  ·  " + attendance + " attendees  ·  Sri Lanka time");
+            if (count == 0) results.getChildren().add(t().card(t().label("No matching halls", 16, Theme.ink, true),
+                    t().paragraph(availability == null ? "Clear a building, faculty or equipment filter to see more halls."
+                            : "Try a different time, attendance or equipment filter.")));
         };
         var search = button("Check availability", true, () -> {
             try {
@@ -325,6 +385,21 @@ final class Workspace {
             faculty.setValue("All faculties");
             render.run();
         });
+        javafx.beans.value.ChangeListener<Object> slotChanged = (obs, old, value) -> {
+            availableDate = date.getEditor().getText().isBlank() ? null : date.getValue();
+            availableStart = start.getText();
+            availableEnd = end.getText();
+            attendance = seats.getText();
+            if (availability != null) {
+                availability = null;
+                render.run();
+            }
+        };
+        date.valueProperty().addListener(slotChanged);
+        date.getEditor().textProperty().addListener(slotChanged);
+        start.textProperty().addListener(slotChanged);
+        end.textProperty().addListener(slotChanged);
+        seats.textProperty().addListener(slotChanged);
         term.textProperty().addListener((x, y, z) -> render.run());
         building.setOnAction(e -> render.run());
         facility.setOnAction(e -> render.run());
@@ -332,21 +407,27 @@ final class Workspace {
         body(t().card(new FlowPane(9, 9, field("Date", date), field("Start (HH:mm)", start), field("End (HH:mm)", end),
                         field("Attendance", seats)), new FlowPane(9, 9, field("Search", term), field("Building", building),
                         field("Faculty", faculty), field("Working equipment", facility)), row(search, clear)));
+        body(new VBox(4, resultsHeading, resultsHint));
         body(results);
         render.run();
     }
 
-    private Node hallCard(LectureHall hall) {
-        var title = t().label(hall.label(), 17, "#ffffff", true);
+    private Node hallCard(LectureHall hall, boolean slotChecked) {
+        var title = t().label(hall.label(), 18, "#ffffff", true);
+        title.setTooltip(new Tooltip(hall.label()));
         StackPane.setAlignment(title, Pos.BOTTOM_LEFT);
-        StackPane.setMargin(title, new Insets(12));
-        var cover = Theme.photoPanel(hallPhoto(hall), title);
-        cover.setMinHeight(95);
-        var card = t().card(cover, t().label(hall.buildingName(), 14, t().ink, true),
-                row(t().badge(availability == null ? hall.status() : "Available"),
-                        t().paragraph(hall.capacity() + " seats" + (hall.floor() == null ? "" : "  ·  Floor " + hall.floor()))),
-                button("View space", true, () -> openHall(hall)));
-        card.setPrefWidth(258);
+        StackPane.setMargin(title, new Insets(11));
+        var cover = Theme.photoCard(hallPhoto(hall), title);
+        cover.setMinHeight(83);
+        var building = t().label(hall.buildingName(), 14, Theme.ink, true);
+        building.setTooltip(new Tooltip(hall.buildingName()));
+        var details = t().paragraph(hall.capacity() + " seats" + (hall.floor() == null ? "" : "  ·  Floor " + hall.floor()));
+        var actions = new FlowPane(6, 6);
+        boolean quickBook = slotChecked && app.canRequest();
+        actions.getChildren().add(button("View space", !quickBook, () -> openHall(hall)));
+        if (quickBook) actions.getChildren().add(button("Book this space", true, () -> bookingForm(hall.id(), null, List.of())));
+        var card = t().card(cover, building, row(t().badge(slotChecked ? "Available" : hall.status()), details), actions);
+        card.setPrefWidth(268);
         return card;
     }
 
@@ -361,7 +442,7 @@ final class Workspace {
     }
 
     void openHall(LectureHall hall) {
-        var photo = Theme.photoPanel(hallPhoto(hall), t().label(hall.label(), 24, "#ffffff", true));
+        var photo = Theme.photoCard(hallPhoto(hall), t().label(hall.label(), 24, "#ffffff", true));
         photo.setMinHeight(140);
         var detail = new VBox(10, photo, t().paragraph(hall.buildingName() + "  ·  " + hall.capacity() + " seats"),
                 t().badge(hall.status()), table(catalog.equipment().stream().filter(e -> e.hallId() == hall.id()).toList(),
@@ -459,8 +540,7 @@ final class Workspace {
     private void schedule() {
         LocalDate monday = scheduleDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate sunday = monday.plusDays(6);
-        title("CAMPUS AT A GLANCE", "A little rhythm to your week.",
-                "Approved sessions, one clear schedule. All times are Asia/Colombo.");
+        title("CAMPUS TIMETABLE", "Schedule", "Choose a day to view published sessions. All times are in Sri Lanka time.");
         var date = new DatePicker(scheduleDate);
         var scope = choice(app.canRequest() ? List.of("Campus schedule", "My approved bookings")
                 : List.of("Campus schedule"), scheduleScope);
@@ -556,8 +636,11 @@ final class Workspace {
     <T> TableView<T> table(List<T> values, List<String> headers, Function<T, List<String>> cells) {
         var table = new TableView<>(FXCollections.observableArrayList(values));
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        table.setPlaceholder(t().paragraph("No records to show."));
-        table.setPrefHeight(Math.min(375, Math.max(110, 43 + values.size() * 32)));
+        table.setStyle("-fx-background-color:-hs-surface;-fx-border-color:-hs-line;-fx-border-radius:8;"
+                + "-fx-background-radius:8;-fx-table-cell-border-color:transparent;-fx-padding:2;");
+        table.setPlaceholder(t().paragraph("No matching records."));
+        table.setFixedCellSize(36);
+        table.setPrefHeight(Math.min(375, Math.max(110, 45 + values.size() * table.getFixedCellSize())));
         for (int i = 0; i < headers.size(); i++) {
             int index = i;
             var column = new TableColumn<T, String>(headers.get(i));
@@ -578,6 +661,21 @@ final class Workspace {
     <T> Button selection(TableView<T> table, String text, java.util.function.Consumer<T> action) {
         var button = button(text, false, () -> action.accept(table.getSelectionModel().getSelectedItem()));
         button.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
+        table.setAccessibleHelp("Select a row and press Enter to open its details.");
+        table.setRowFactory(view -> {
+            var tableRow = new TableRow<T>();
+            tableRow.setOnMouseClicked(event -> {
+                if (event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2 && !tableRow.isEmpty())
+                    action.accept(tableRow.getItem());
+            });
+            return tableRow;
+        });
+        table.setOnKeyPressed(event -> {
+            if (event.getCode() == KeyCode.ENTER && !button.isDisabled()) {
+                event.consume();
+                button.fire();
+            }
+        });
         return button;
     }
 }

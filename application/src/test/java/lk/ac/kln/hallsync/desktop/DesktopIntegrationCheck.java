@@ -8,8 +8,6 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import lk.ac.kln.hallsync.DatabaseConfig;
 import lk.ac.kln.hallsync.DatabaseConnectionFactory;
-import lk.ac.kln.hallsync.model.BookingType;
-import lk.ac.kln.hallsync.model.LookupOption;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -26,7 +24,8 @@ public final class DesktopIntegrationCheck {
     public static void main(String[] args) throws Exception {
         if (!"1".equals(System.getenv("HALLSYNC_RUN_INTEGRATION_TESTS"))) throw new IllegalStateException("Explicit test enablement required.");
         Path config = Path.of(args[0]);
-        var connection = new DatabaseConnectionFactory(DatabaseConfig.load(config));
+        var settings = DatabaseConfig.load(config);
+        var connection = new DatabaseConnectionFactory(settings);
         try (var db = connection.open()) {
             if (!db.getCatalog().startsWith("hallsync_connection_")) throw new IllegalStateException("Disposable schema required.");
         }
@@ -37,42 +36,112 @@ public final class DesktopIntegrationCheck {
             await(() -> button("Test & connect").isPresent());
             check(!Files.exists(fresh), "Native first-start form leaves private settings untouched");
             capture("connection");
+            fx(() -> {
+                var help = controls(TitledPane.class).stream().filter(t -> t.getText().contains("generated password")).findFirst().orElseThrow();
+                help.setExpanded(true);
+                return null;
+            });
+            check(fx(() -> controls(TextArea.class).stream().anyMatch(t -> !t.isEditable() && t.getText().startsWith("ALTER USER 'hallsync_app'"))),
+                    "First-run password recovery shows the Workbench command");
+            fx(() -> {
+                controls(TitledPane.class).stream().filter(t -> t.getText().contains("generated password")).findFirst().orElseThrow().setExpanded(false);
+                controls(TitledPane.class).stream().filter(t -> t.getText().equals("Database address and username")).findFirst().orElseThrow().setExpanded(true);
+                input("Database address").setText(settings.getUrl());
+                input("Connection username").setText(settings.getUsername());
+                controls(PasswordField.class).getFirst().setText("wrong-test-value");
+                return null;
+            });
+            click("Test & connect");
+            await(() -> controls(Label.class).stream().anyMatch(l -> l.getText().contains("was not accepted") && l.isVisible()));
+            check(!Files.exists(fresh), "Incorrect connection password shows inline feedback and creates no file");
+            fx(() -> { controls(PasswordField.class).getFirst().setText(settings.getPassword()); return null; });
+            click("Test & connect");
+            await(() -> enabled("Sign in to HallSync"));
+            check(Files.isRegularFile(fresh), "Fresh desktop connection verifies MySQL and saves private settings");
             open(config);
             await(() -> enabled("Sign in to HallSync"));
             capture("signin");
             login("ci_admin");
+            capture("overview");
             for (String name : List.of("Booking approvals", "Account approvals", "Campus manager", "Hall care", "People", "Reports")) {
                 click(name);
                 await(() -> enabled(name) && controls(TableView.class).stream().anyMatch(Node::isVisible));
                 check(true, "JavaFX administrator opens " + name);
+                if (name.equals("Campus manager")) {
+                    fx(() -> {
+                        controls(ToggleButton.class).stream().filter(t -> t.getText().equals("Buildings")).findFirst().orElseThrow().fire();
+                        return null;
+                    });
+                    click("Add building");
+                    await(() -> dialogControls(TextField.class).stream().anyMatch(f -> "Building code".equals(f.getAccessibleText())));
+                    check(true, "Buildings tab opens its own Add building form");
+                    dialogClick("Cancel");
+                    capture("catalogue");
+                }
             }
             capture("reports");
             click("Kelaniya campus");
             await(() -> controls(Hyperlink.class).stream().anyMatch(h -> h.getText().equals("Campus map")));
             check(true, "Campus reference directory opens");
-            click("Light mode");
-            await(() -> enabled("Dark mode"));
+            String before = fx(() -> enabled("Light mode") ? "Light mode" : "Dark mode");
+            String after = before.equals("Light mode") ? "Dark mode" : "Light mode";
+            click(before);
+            await(() -> enabled(after));
             capture("light");
-            click("Dark mode");
-            await(() -> enabled("Light mode"));
+            click(after);
+            await(() -> enabled(before));
             click("Sign out");
             login("ci_student");
             check(fx(() -> button("My bookings").isEmpty() && button("Account approvals").isEmpty()), "Student navigation excludes requester and administration actions");
-            click("Schedule");
-            await(() -> enabled("Export week (.ics)"));
-            check(true, "Student timetable and calendar export action load");
             click("Find a hall");
             await(() -> enabled("Check availability"));
             click("Check availability");
-            await(() -> enabled("Check availability"));
-            check(fx(() -> button("View space").isPresent()), "Availability search shows matching halls");
-            click("Sign out");
+            await(() -> controls(Label.class).stream().anyMatch(l -> l.getText().contains(" available hall")));
+            check(fx(() -> button("View space").isPresent() && button("Book this space").isEmpty()), "Checked halls are visible and students have no booking shortcut");
+            capture("spaces");
+            fx(() -> { input("Attendance").setText("42"); return null; });
+            check(fx(() -> controls(Label.class).stream().noneMatch(l -> "Available".equals(l.getText()))),
+                    "Editing attendance removes the old availability badges");
+            click(before);
+            check(fx(() -> "42".equals(input("Attendance").getText())), "Changing theme preserves current search input");
+            click(after);
+            fx(() -> { stage.setWidth(800); return null; });
+            await(() -> controls(MenuButton.class).stream().anyMatch(Node::isVisible));
+            fx(() -> {
+                var menu = controls(MenuButton.class).stream().filter(Node::isVisible).findFirst().orElseThrow();
+                check(menu.getItems().stream().noneMatch(i -> "Campus manager".equals(i.getText())), "Compact student menu contains only student actions");
+                menu.getItems().stream().filter(i -> "Schedule".equals(i.getText())).findFirst().orElseThrow().fire();
+                return null;
+            });
+            await(() -> enabled("Export week (.ics)"));
+            check(true, "Student timetable and calendar export action load");
+            capture("compact");
+            fx(() -> {
+                var menu = controls(MenuButton.class).stream().filter(Node::isVisible).findFirst().orElseThrow();
+                menu.getItems().stream().filter(i -> "Sign out".equals(i.getText())).findFirst().orElseThrow().fire();
+                return null;
+            });
+            await(() -> enabled("Sign in to HallSync"));
+            open(config);
+
             login("ci_lecturer");
             check(fx(() -> button("My bookings").isPresent() && button("Booking approvals").isEmpty()), "Lecturer navigation allows requests and excludes administration");
+            click("Find a hall");
+            await(() -> enabled("Check availability"));
+            fx(() -> { input("Attendance").setText("24"); return null; });
+            click("Check availability");
+            await(() -> enabled("Book this space"));
+            click("Book this space");
+            await(() -> dialogButton("Continue").isPresent());
+            check(fx(() -> dialogControls(TextField.class).stream().anyMatch(f -> "Expected attendance".equals(f.getAccessibleText())
+                    && "24".equals(f.getText())) && dialogControls(ComboBox.class).stream().anyMatch(c ->
+                    "Lecture hall".equals(c.getAccessibleText()) && c.getValue() != null)), "Booking from a checked hall carries the hall and attendance into the form");
+            dialogClick("Cancel");
             click("My bookings");
             await(() -> enabled("New booking"));
             click("New booking");
             await(() -> dialogButton("Continue").isPresent());
+            check(fx(() -> dialogButton("Send request").isEmpty()), "The first booking step shows Continue as its primary action");
             fx(() -> {
                 var chooser = dialogControls(ComboBox.class).stream().filter(c -> "Lecture hall".equals(c.getAccessibleText())).findFirst().orElseThrow();
                 chooser.getSelectionModel().selectFirst();
@@ -82,13 +151,22 @@ public final class DesktopIntegrationCheck {
             });
             dialogClick("Continue");
             fx(() -> {
-                var type = dialogControls(ComboBox.class).stream().filter(c -> "Session type".equals(c.getAccessibleText())).findFirst().orElseThrow();
-                type.getSelectionModel().select(BookingType.Event);
                 dialogControls(TextArea.class).getFirst().setText("Native JavaFX verification request");
                 return null;
             });
             dialogClick("Continue");
-            await(() -> dialogControls(Label.class).stream().anyMatch(l -> l.getText().equals("3 / REVIEW")));
+            check(fx(() -> dialogControls(Label.class).stream().anyMatch(l -> l.getText().contains("Select a course and at least one student group"))),
+                    "Lecture requests explain the required course and groups");
+            fx(() -> {
+                var courses = dialogControls(ComboBox.class).stream().filter(c -> "Course unit".equals(c.getAccessibleText())).findFirst().orElseThrow();
+                courses.getSelectionModel().select(1);
+                dialogControls(CheckBox.class).stream().filter(c -> c.isVisible() && c.getScene() != null).findFirst().orElseThrow().fire();
+                return null;
+            });
+            dialogClick("Continue");
+            await(() -> dialogControls(Label.class).stream().anyMatch(l -> l.getText().equals("Step 3 of 3")));
+            check(fx(() -> dialogButton("Continue").isEmpty() && dialogButton("Send request").isPresent()),
+                    "Review displays the final action after the group is checked");
             dialogClick("Send request");
             await(() -> enabled("New booking") && controls(TableView.class).stream().flatMap(t -> t.getItems().stream())
                     .anyMatch(item -> item instanceof lk.ac.kln.hallsync.model.Booking booking
@@ -159,12 +237,22 @@ public final class DesktopIntegrationCheck {
         fx(() -> { dialogButton(name).orElseThrow().fire(); return null; });
     }
 
+    private static TextField input(String label) {
+        return controls(TextField.class).stream().filter(field -> label.equals(field.getAccessibleText())).findFirst().orElseThrow();
+    }
+
     private static Optional<Button> button(String name) {
-        return controls(Button.class).stream().filter(b -> name.equals(b.getText()) && b.isVisible()).findFirst();
+        return controls(Button.class).stream().filter(b -> name.equals(b.getText()) && shown(b)).findFirst();
     }
 
     private static Optional<Button> dialogButton(String name) {
-        return dialogControls(Button.class).stream().filter(b -> name.equals(b.getText()) && b.isVisible()).findFirst();
+        return dialogControls(Button.class).stream().filter(b -> name.equals(b.getText()) && shown(b)).findFirst();
+    }
+
+    private static boolean shown(Node node) {
+        if (node.getScene() == null) return false;
+        for (Node p = node; p != null; p = p.getParent()) if (!p.isVisible()) return false;
+        return true;
     }
 
     private static boolean enabled(String name) { return button(name).filter(b -> !b.isDisabled()).isPresent(); }

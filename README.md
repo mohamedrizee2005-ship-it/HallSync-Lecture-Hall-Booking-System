@@ -6,11 +6,12 @@ HallSync opens in a JavaFX desktop window. This edition uses the existing MySQL 
 
 ## Start or update
 
-Choose the guide you need:
+Choose the guide for your laptop.
 
 | What do you want to do? | Open this guide |
 | --- | --- |
 | Run HallSync on a laptop for the first time | [First-time setup — Windows](#first-time-setup-windows) |
+| Erase HallSync on this laptop and start again | [Fresh start on the same PC](#fresh-start-on-the-same-pc) |
 | Install a newer GitHub version on the same laptop | [Update an existing installation](#update-an-existing-installation) |
 | Fix a connection or understand which password to use | [Connection help](#connection-help) |
 
@@ -63,7 +64,7 @@ If you already use MySQL and Workbench successfully, keep that installation and 
 
 ### Step 4: Download and extract HallSync
 
-1. Open the [HallSync repository](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System).
+1. Open the [HallSync JavaFX desktop edition](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/tree/feature/javafx-desktop). Check that the branch selector shows **feature/javafx-desktop**.
 2. Click **Code → Download ZIP**, or use [Download the latest ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/feature/javafx-desktop.zip).
 3. Right-click the downloaded ZIP → **Extract All**. Choose a folder on your laptop and finish extracting.
 4. Open the extracted folder until you can see **`run_hallsync.cmd`**, **`application`** and **`database`** together. This is the project root. Run HallSync from here, rather than from inside the ZIP.
@@ -76,7 +77,7 @@ Downloading the ZIP gives you the project files. Step 5 creates the database on 
 2. Choose **File → Open SQL Script** and open **`database/HallSync_Setup.sql`** from the extracted HallSync folder.
 3. Enable **Stop Script Execution On Errors** in the SQL editor toolbar. Clear any text selection, then press **Ctrl + Shift + Enter** to run the whole script.
 4. Check the **Action Output** panel. If execution stops with an error, fix that first. Successful completion returns a result saying **HallSync 3.0 ready**.
-5. When the script creates the `hallsync_app` account for the first time, Workbench also shows its **generated password** in a result grid. Copy it and keep it private. The GRANT/privilege list is not the password. If that password result is missing, use [Connection help](#connection-help).
+5. When the script creates the `hallsync_app` account for the first time, Workbench also shows its **generated password** in a result grid. Open that result tab and privately copy the exact cell under **generated password**. If you see only the final ready message or GRANT output, [generate a replacement in a new SQL tab](#the-generated-connection-password-is-missing-or-lost). If you already used that command successfully, use its most recent result.
 6. Refresh the **Schemas** panel. You should see **`hallsync_db`**.
 
 This single file creates the tables, rules, procedures, reference data and application connection account. It also supports upgrades of compatible existing HallSync installations. Keep the supplied SQL file; you do not need to create a separate file for every table or query. Saving an SQL file alone does not execute it.
@@ -85,7 +86,7 @@ This single file creates the tables, rules, procedures, reference data and appli
 
 1. In the extracted project root, double-click **`run_hallsync.cmd`**.
 2. Keep internet access available while Maven builds the application and downloads any required libraries. Wait for the HallSync desktop window to open, and keep the console window open while using HallSync.
-3. On the connection page, enter:
+3. On **Connect to MySQL**, paste the generated password into **Connection password**. The local address and username are prefilled. Expand **Database address and username** to check or edit them.
 
 | Connection field | What to enter |
 | --- | --- |
@@ -118,7 +119,7 @@ If this database already has a working HallSync administrator, sign in with that
 
 ### Step 8: Prepare the campus and check the three roles
 
-1. As administrator, open **Campus manager**. Add your actual course units and student groups. A Lecture/Tutorial request needs a course unit and at least one group.
+1. As administrator, open **Campus manager**. Select **Buildings → Add building** to add a building or **Lecture halls → Add lecture hall** to enter its rooms. Use **Course units** and **Student groups** to add your teaching data. A Lecture/Tutorial request needs a course unit and at least one group.
 2. Review the supplied halls and add any confirmed local buildings, rooms, capacities and equipment. Published-capacity halls are already Active. Enter existing timetable reservations as bookings before relying on availability.
 3. Sign out. Create a student account or register as a lecturer. The new account waits for administrator approval.
 4. Sign back in as administrator, open **Account approvals**, verify the applicant and approve the registration.
@@ -127,6 +128,29 @@ If this database already has a working HallSync administrator, sign in with that
 See [Three roles](#three-roles) and [Request a hall as a lecturer](#request-a-hall-as-a-lecturer) below for the normal workflows.
 
 For later daily use, keep MySQL running, open **`run_hallsync.cmd`** and sign in. Your saved connection settings are reused.
+
+## Fresh start on the same PC
+
+Use this optional reset when you want an empty local HallSync installation, for example to record a first-run demonstration. **It permanently erases HallSync accounts, bookings, approvals, room reports and local catalogue changes.** A normal version update can reuse all of them.
+
+1. Close the HallSync window and launcher. Keep your working JDK, Maven, MySQL Server and Workbench installed. Your existing MySQL root password opens Workbench again.
+2. If you want a copy of the data, use **Server → Data Export** in Workbench to export the structure, data, and stored routines for `hallsync_db` before continuing.
+3. Open the **local** Workbench connection as `root` and press **Ctrl + T** for a new query tab. Confirm this is the intended PC and server by checking the connection details and running the following query.
+
+```sql
+SELECT @@hostname AS ServerName, @@port AS Port, CURRENT_USER() AS MySQLAccount;
+```
+
+4. In that local connection, run the following three statements **only when you are ready to erase this installation**. They target the database, local connection account and role created by the HallSync installer. If you shared that role with another application, leave the `DROP ROLE` line out.
+
+```sql
+DROP DATABASE IF EXISTS `hallsync_db`;
+DROP USER IF EXISTS 'hallsync_app'@'127.0.0.1';
+DROP ROLE IF EXISTS 'hallsync_application'@'%';
+```
+
+5. Download the [JavaFX ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/feature/javafx-desktop.zip) and extract it into a new folder. Use the fresh folder as downloaded. An old `application/db.local.properties` contains the previous connection credentials.
+6. Continue at [Step 5, create the database](#step-5-create-the-database-with-the-one-sql-file). Run the full setup, save the **new** connection password, launch HallSync and create your first HallSync administrator. The installer restores the published campus reference data. When the new installation opens successfully, you can delete the old extracted HallSync folder.
 
 ## Run on macOS
 
@@ -188,14 +212,20 @@ There is no shared default administrator password in the downloaded project.
 
 For an existing `hallsync_app` account, rerunning setup keeps its password and does not generate a new one. Reuse your existing private settings if you have them.
 
-If you need a new connection password, run this once in Workbench using your **MySQL administrator connection**:
+If the full setup succeeded and you missed the password grid, use this procedure on the same server.
+
+1. Close HallSync. Open your local Workbench connection as `root` and enter your MySQL root password.
+2. Press **Ctrl + T** to open a new SQL tab. Paste the statement below. With the cursor inside it, press **Ctrl + Enter** once. Each successful execution generates a different password.
 
 ```sql
 ALTER USER 'hallsync_app'@'127.0.0.1'
 IDENTIFIED BY RANDOM PASSWORD;
 ```
 
-Workbench returns the new generated password in a result grid. Keep it private. Stop HallSync. If `application/db.local.properties` already exists, move it to a private backup location, then restart HallSync and enter the new password in **Test & connect**. HallSync creates a fresh settings file.
+3. In **Result Grid**, find the row for `hallsync_app` and copy the exact cell under **generated password**. Keep it private. If you already completed this step and saved the result, continue with that password.
+4. In the fresh ZIP, double-click **run_hallsync.cmd**. If using an older folder that already has `application/db.local.properties`, first move that file to a private backup location. On **Connect to MySQL**, enter the new **Connection password** and click **Test & connect**. HallSync saves the working settings.
+
+[MySQL reference for generated passwords](https://dev.mysql.com/doc/refman/8.0/en/password-management.html#random-password-generation)
 
 This changes only the database connection password. Your HallSync sign-in passwords and saved bookings stay the same. Any other HallSync instance using this MySQL account must also use the new connection password.
 
@@ -231,8 +261,8 @@ Administrators can change other accounts' roles or active state in **People → 
 
 1. Choose **Register as a lecturer** and submit your name, email, username, department, staff ID and password. Wait for approval in **Account approvals**.
 2. Sign in and open **Find a hall**. Choose a future date, start/end time and attendance. Filter by building, faculty or working equipment. Published capacities are included; equipment filters use locally recorded working quantities.
-3. Select **View space → Book this space**. Complete your purpose and session type. Lectures and tutorials require a course unit and at least one student group; an administrator adds these through Campus manager.
-4. Review and send the request. It starts **Pending** and reserves no room. A different administrator approves it through **Booking approvals** after the database rechecks capacity, conflicts and closures.
+3. Click **Check availability**. Results marked **Available** match the checked time and attendance. Choose **Book this space** on a result, or open **View space → Book this space**. Complete your purpose and session type. Lectures and tutorials require a course unit and at least one student group; an administrator adds these through Campus manager.
+4. Choose any required student groups using the checkboxes. Use **Continue** to review your details, then click **Send request**. It starts **Pending** and reserves no room. A different administrator approves it through **Booking approvals** after the database rechecks capacity, conflicts and closures.
 5. View progress in **My bookings**. Only Pending requests can be edited. To move an Approved session, cancel it and create a new request.
 
 Students have no booking or administration controls. Their timetable is the published campus schedule with a course filter; it does not claim to know enrollment. Lecturers can switch to **My approved bookings** and export an ICS calendar. Import the downloaded ICS into Google Calendar, Outlook or another calendar application; it is a snapshot, not a live synchronization feed. **Course materials** links to the university learning portal.

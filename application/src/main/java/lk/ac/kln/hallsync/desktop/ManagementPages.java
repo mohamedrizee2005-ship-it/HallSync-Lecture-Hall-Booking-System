@@ -1,13 +1,14 @@
 package lk.ac.kln.hallsync.desktop;
 
 import com.google.gson.JsonObject;
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.geometry.Insets;
 import javafx.print.PrinterJob;
 import javafx.scene.Node;
 import javafx.scene.chart.*;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
-import javafx.scene.paint.Color;
 import lk.ac.kln.hallsync.model.*;
 import lk.ac.kln.hallsync.CampusDirectory;
 
@@ -32,25 +33,29 @@ final class ManagementPages {
     }
 
     void applications() {
-        w.title("VERIFIED ACCESS", "Account approvals.", "Verify university identity before approving a new account.");
+        w.title("ADMINISTRATION", "Account approvals", "Review student and lecturer registrations before granting access.");
         var status = choice(List.of("Pending", "Approved", "Rejected", "All statuses"), applicationFilter);
         var query = text("");
         query.setPromptText("Name, email, username or staff ID");
         var output = new VBox(10);
         w.body(row(field("Status", status), field("Search", query)));
         w.body(output);
+        var source = new SimpleObjectProperty<List<AccountApplication>>(List.of());
+        Runnable render = () -> {
+            String term = query.getText().strip().toLowerCase(Locale.ROOT);
+            var data = source.get().stream().filter(a -> contains(term, a.fullName(), a.email(), a.username(), a.staffId(), a.department())).toList();
+            var table = w.table(data, List.of("Applicant", "Username", "Department", "Role", "Submitted", "Status"),
+                    a -> cells(a.fullName(), a.username(), a.department(), a.role(), a.submittedAt(), a.status()));
+            table.setPlaceholder(w.t().paragraph(term.isEmpty() && applicationFilter.equals("Pending")
+                    ? "No accounts are waiting for approval." : "No registrations match these filters."));
+            output.getChildren().setAll(table, w.selection(table, "Review application", this::applicationDetails));
+        };
+        query.textProperty().addListener((obs, old, value) -> render.run());
         Runnable refresh = () -> {
             applicationFilter = status.getValue();
             String filter = applicationFilter.equals("All statuses") ? null : applicationFilter;
             app.task(app.authenticated(() -> app.services().accountApplications.list(app.user(), filter)), records -> {
-                Runnable render = () -> {
-                    String term = query.getText().strip().toLowerCase(Locale.ROOT);
-                    var data = records.stream().filter(a -> contains(term, a.fullName(), a.email(), a.username(), a.staffId(), a.department())).toList();
-                    var table = w.table(data, List.of("Applicant", "Username", "Department", "Role", "Submitted", "Status"),
-                            a -> cells(a.fullName(), a.username(), a.department(), a.role(), a.submittedAt(), a.status()));
-                    output.getChildren().setAll(table, w.selection(table, "Review application", this::applicationDetails));
-                };
-                query.textProperty().addListener((obs, old, value) -> render.run());
+                source.set(records);
                 render.run();
             });
         };
@@ -89,17 +94,35 @@ final class ManagementPages {
                 }, () -> w.saved("Application " + decision.toLowerCase(Locale.ROOT) + "."));
     }
 
+    private static final Map<String, String> ADD_LABEL = Map.of(
+            "Departments", "Add department", "Buildings", "Add building", "Lecture halls", "Add lecture hall",
+            "Course units", "Add course unit", "Student groups", "Add student group", "Equipment types", "Add equipment type");
+
     void catalogPage() {
-        w.title("CAMPUS CATALOGUE", "Campus manager.", "Manage departments, buildings, halls and academic reference data.",
-                w.button("Add record", true, () -> catalogForm(catalogTab, null)));
+        var add = w.button(ADD_LABEL.get(catalogTab), true, () -> catalogForm(catalogTab, null));
+        w.title("ADMINISTRATION", "Campus manager", "Choose the records you want to view or add.", add);
         var tabs = new FlowPane(7, 7);
         var data = new VBox(10);
-        var choices = choice(List.of("Departments", "Buildings", "Lecture halls", "Course units", "Student groups", "Equipment types"), catalogTab);
-        choices.setOnAction(event -> {
-            catalogTab = choices.getValue();
-            renderCatalog(data);
-        });
-        tabs.getChildren().add(field("Catalogue", choices));
+        var group = new ToggleGroup();
+        for (String name : List.of("Departments", "Buildings", "Lecture halls", "Course units", "Student groups", "Equipment types")) {
+            var tab = new ToggleButton(name);
+            tab.setToggleGroup(group);
+            tab.setSelected(name.equals(catalogTab));
+            tab.setMinHeight(36);
+            tab.styleProperty().bind(Bindings.createStringBinding(() -> {
+                String fill = tab.isSelected() || tab.isHover() ? "-hs-tint" : "-hs-surface";
+                String edge = tab.isSelected() || tab.isFocused() ? "-hs-accent" : "-hs-line";
+                return "-fx-padding:7 12;-fx-background-color:" + fill + ";-fx-border-color:" + edge
+                        + ";-fx-border-radius:8;-fx-background-radius:8;-fx-text-fill:-hs-ink;-fx-cursor:hand;";
+            }, tab.selectedProperty(), tab.focusedProperty(), tab.hoverProperty()));
+            tab.setOnAction(event -> {
+                tab.setSelected(true);
+                catalogTab = name;
+                add.setText(ADD_LABEL.get(name));
+                renderCatalog(data);
+            });
+            tabs.getChildren().add(tab);
+        }
         w.body(tabs);
         w.body(data);
         renderCatalog(data);
@@ -143,7 +166,7 @@ final class ManagementPages {
             case "Equipment types" -> new VBox(9, field("Equipment name", name), field("Description", extra));
             default -> field("Department name", name);
         };
-        app.edit("Add to " + kind.toLowerCase(Locale.ROOT), fields, "Save", () -> {
+        app.edit(ADD_LABEL.get(kind), fields, "Save", () -> {
             var actor = app.user();
             var service = app.services().catalog;
             String n = name.getText(), c = code.getText(), x = extra.getText();
@@ -270,17 +293,19 @@ final class ManagementPages {
         w.body(row(field("Department", filter), field("Search accounts", query)));
         var output = new VBox(9);
         w.body(output);
+        var source = new SimpleObjectProperty<List<AccountSummary>>(List.of());
+        Runnable render = () -> {
+            String input = query.getText().strip().toLowerCase(Locale.ROOT);
+            var table = w.table(source.get().stream().filter(a -> contains(input, a.fullName(), a.username(), a.email())).toList(),
+                    List.of("Name", "Username", "Department", "Email", "Role", "Status"),
+                    a -> cells(a.fullName(), a.username(), a.department(), a.email(), a.role(), a.active() ? "Active" : "Inactive"));
+            output.getChildren().setAll(table, w.selection(table, "Manage account", this::managePerson));
+        };
+        query.textProperty().addListener((obs, old, value) -> render.run());
         Runnable refresh = () -> {
             Integer department = optional(filter);
             app.task(app.authenticated(() -> app.services().accounts.list(app.user(), department)), records -> {
-                Runnable render = () -> {
-                    String input = query.getText().strip().toLowerCase(Locale.ROOT);
-                    var table = w.table(records.stream().filter(a -> contains(input, a.fullName(), a.username(), a.email())).toList(),
-                            List.of("Name", "Username", "Department", "Email", "Role", "Status"),
-                            a -> cells(a.fullName(), a.username(), a.department(), a.email(), a.role(), a.active() ? "Active" : "Inactive"));
-                    output.getChildren().setAll(table, w.selection(table, "Manage account", this::managePerson));
-                };
-                query.textProperty().addListener((obs, old, value) -> render.run());
+                source.set(records);
                 render.run();
             });
         };
@@ -373,7 +398,7 @@ final class ManagementPages {
                 "Load references", () -> CampusDirectory.install(app.services(), app.user()), "Campus references loaded.")));
         w.title("UNIVERSITY OF KELANIYA", "Explore Kelaniya campus.", "University reference data and teaching spaces from published sources.",
                 actions.toArray(Node[]::new));
-        var photo = Theme.photoPanel("kelaniya-computing.jpg", w.t().label("Campus spaces & timetables", 28, "#ffffff", true));
+        var photo = Theme.photoCard("kelaniya-computing.jpg", w.t().label("Campus spaces & timetables", 28, "#ffffff", true));
         photo.setMinHeight(180);
         w.body(photo);
         List<JsonObject> faculties = objects(campus, "faculties");
@@ -459,7 +484,7 @@ final class ManagementPages {
 
     private Hyperlink link(String label, String url) {
         var link = new Hyperlink(label);
-        link.setTextFill(Color.web(w.t().accent));
+        link.setStyle("-fx-text-fill:-hs-accent;");
         link.setDisable(!url.startsWith("https://"));
         link.setOnAction(e -> app.getHostServices().showDocument(url));
         return link;
@@ -546,7 +571,9 @@ final class ManagementPages {
         table.getColumns().forEach(c -> c.setPrefWidth(Math.max(115, c.getText().length() * 8.0)));
         pane.getChildren().setAll(new FlowPane(10, 10, w.metric("Reservations", bookings), w.metric("Scheduled minutes", minutes),
                         w.metric("Halls in use", hours.size())),
-                new FlowPane(10, 10, w.t().card(pie), w.t().card(bars)),
+                new FlowPane(10, 10,
+                        bookings == 0 ? w.t().card(w.t().label("Booking status", 16, Theme.ink, true), w.t().paragraph("No reservations in this period.")) : w.t().card(pie),
+                        hours.isEmpty() ? w.t().card(w.t().label("Scheduled usage", 16, Theme.ink, true), w.t().paragraph("No hall usage in this period.")) : w.t().card(bars)),
                 new FlowPane(8, 8, w.button("Export CSV", true, () -> w.exportReport(kind, report)),
                         w.button("Print / PDF", false, () -> print(kind, report))), table);
     }

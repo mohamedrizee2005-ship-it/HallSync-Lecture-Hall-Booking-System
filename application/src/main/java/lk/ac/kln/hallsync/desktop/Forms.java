@@ -1,10 +1,13 @@
 package lk.ac.kln.hallsync.desktop;
 
+import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 import lk.ac.kln.hallsync.model.LookupOption;
@@ -19,11 +22,21 @@ final class Forms {
 
     static VBox field(String name, Control input) {
         var label = new Label(name);
-        label.setStyle("-fx-font-weight:bold;");
+        label.setStyle("-fx-font-weight:bold;-fx-text-fill:-hs-ink;");
         label.setLabelFor(input);
         input.setAccessibleText(name);
         input.setMaxWidth(Double.MAX_VALUE);
+        if (input instanceof TextField || input instanceof TextArea || input instanceof ComboBoxBase<?>) styleInput(input);
         return new VBox(5, label, input);
+    }
+
+    private static void styleInput(Control input) {
+        input.setMinHeight(36);
+        input.styleProperty().bind(Bindings.createStringBinding(() ->
+                "-fx-background-color:-hs-field;-fx-background-radius:7;-fx-border-radius:7;"
+                        + "-fx-border-width:1.25;-fx-border-color:" + (input.isFocused() ? "-hs-accent" : "-hs-line")
+                        + ";-fx-prompt-text-fill:-hs-muted;" + (input instanceof TextField ? "-fx-padding:6 10;" : ""),
+                input.focusedProperty()));
     }
 
     static TextField text(String value) { return new TextField(value == null ? "" : value); }
@@ -38,18 +51,33 @@ final class Forms {
     static VBox password(String labelText, PasswordField secret) {
         var visible = new TextField();
         visible.setAccessibleText(labelText);
+        styleInput(secret);
+        styleInput(visible);
         visible.textProperty().bindBidirectional(secret.textProperty());
-        var reveal = new CheckBox("Show password");
+        var reveal = new ToggleButton("Show");
+        reveal.setAccessibleText("Show " + labelText.toLowerCase(java.util.Locale.ROOT));
+        reveal.setMinHeight(36);
+        reveal.setMinWidth(57);
+        reveal.setStyle("-fx-background-radius:7;-fx-border-radius:7;-fx-cursor:hand;");
+        var caption = new Label(labelText);
+        caption.setStyle("-fx-font-weight:bold;-fx-text-fill:-hs-ink;");
+        secret.setAccessibleText(labelText);
+        caption.setLabelFor(secret);
+        var entry = new StackPane(secret, visible);
+        HBox.setHgrow(entry, Priority.ALWAYS);
+        visible.visibleProperty().bind(reveal.selectedProperty());
+        visible.managedProperty().bind(visible.visibleProperty());
+        secret.visibleProperty().bind(reveal.selectedProperty().not());
+        secret.managedProperty().bind(secret.visibleProperty());
         reveal.selectedProperty().addListener((obs, old, selected) -> {
-            secret.setVisible(!selected);
-            secret.setManaged(!selected);
-            visible.setVisible(selected);
-            visible.setManaged(selected);
-            (selected ? visible : secret).requestFocus();
+            var input = selected ? visible : secret;
+            reveal.setText(selected ? "Hide" : "Show");
+            reveal.setAccessibleText(reveal.getText() + " " + labelText.toLowerCase(java.util.Locale.ROOT));
+            caption.setLabelFor(input);
+            input.requestFocus();
+            input.positionCaret(input.getLength());
         });
-        visible.setVisible(false);
-        visible.setManaged(false);
-        return new VBox(4, field(labelText, secret), visible, reveal);
+        return new VBox(5, caption, row(entry, reveal));
     }
 
     static <T> ComboBox<T> choice(List<T> values, T initial, Function<T, String> label) {
@@ -93,7 +121,11 @@ final class Forms {
     }
 
     static LocalDate date(DatePicker input) {
-        if (!input.getEditor().getText().isBlank()) input.commitValue();
+        // JavaFX fills the editor when its skin is installed. Reports also load before the first layout.
+        if (input.getSkin() == null && input.getEditor().getText().isBlank() && input.getValue() != null) return input.getValue();
+        if (input.getEditor().getText().isBlank()) throw new IllegalArgumentException("Choose a date.");
+        try { input.commitValue(); }
+        catch (java.time.DateTimeException ex) { throw new IllegalArgumentException("Choose a valid date from the calendar."); }
         if (input.getValue() == null) throw new IllegalArgumentException("Choose a date.");
         return input.getValue();
     }
