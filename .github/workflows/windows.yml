@@ -1,7 +1,7 @@
 name: Check HallSync Windows launcher
 on:
   push:
-    branches: [main, feature/javafx-desktop]
+    branches: [main, feature/java-swing]
     paths:
       - 'application/**'
       - 'run_hallsync.cmd'
@@ -39,9 +39,9 @@ jobs:
               if ($output -match 'HallSync desktop ready') { $ready = $true; break }
               if ($process.HasExited) { break }
             }
-            if (!$ready) { throw 'The Windows launcher did not open the JavaFX application.' }
+            if (!$ready) { throw 'The Windows launcher did not open the Swing application.' }
             if (Test-Path "$projectRoot\application\db.local.properties") { throw 'Startup must not create a settings file before connection details are entered.' }
-            Write-Output 'PASS - Windows launcher builds and starts JavaFX from a folder with spaces.'
+            Write-Output 'PASS - Windows launcher builds and starts Swing from a folder with spaces.'
           } finally {
             if (!$process.HasExited) { taskkill /PID $process.Id /T /F | Out-Null }
             if (Test-Path $stdout) { Get-Content $stdout }

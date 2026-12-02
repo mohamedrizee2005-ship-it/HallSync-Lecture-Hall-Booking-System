@@ -1,14 +1,10 @@
 package lk.ac.kln.hallsync.desktop;
 
+import javax.swing.*;
+import java.awt.*;
+import java.util.List;
+
 import com.google.gson.JsonObject;
-import javafx.beans.binding.Bindings;
-import javafx.beans.property.SimpleObjectProperty;
-import javafx.geometry.Insets;
-import javafx.print.PrinterJob;
-import javafx.scene.Node;
-import javafx.scene.chart.*;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
 import lk.ac.kln.hallsync.model.*;
 import lk.ac.kln.hallsync.CampusDirectory;
 
@@ -36,11 +32,11 @@ final class ManagementPages {
         w.title("ADMINISTRATION", "Account approvals", "Review student and lecturer registrations before granting access.");
         var status = choice(List.of("Pending", "Approved", "Rejected", "All statuses"), applicationFilter);
         var query = text("");
-        query.setPromptText("Name, email, username or staff ID");
-        var output = new VBox(10);
+        query.setToolTipText("Name, email, username or staff ID");
+        var output = column(10);
         w.body(row(field("Status", status), field("Search", query)));
         w.body(output);
-        var source = new SimpleObjectProperty<List<AccountApplication>>(List.of());
+        var source = new java.util.concurrent.atomic.AtomicReference<List<AccountApplication>>(List.of());
         Runnable render = () -> {
             String term = query.getText().strip().toLowerCase(Locale.ROOT);
             var data = source.get().stream().filter(a -> contains(term, a.fullName(), a.email(), a.username(), a.staffId(), a.department())).toList();
@@ -48,29 +44,29 @@ final class ManagementPages {
                     a -> cells(a.fullName(), a.username(), a.department(), a.role(), a.submittedAt(), a.status()));
             table.setPlaceholder(w.t().paragraph(term.isEmpty() && applicationFilter.equals("Pending")
                     ? "No accounts are waiting for approval." : "No registrations match these filters."));
-            output.getChildren().setAll(table, w.selection(table, "Review application", this::applicationDetails));
+            replace(output, table, w.selection(table, "Review application", this::applicationDetails));
         };
-        query.textProperty().addListener((obs, old, value) -> render.run());
+        onText(query, () -> render.run());
         Runnable refresh = () -> {
-            applicationFilter = status.getValue();
+            applicationFilter = selected(status);
             String filter = applicationFilter.equals("All statuses") ? null : applicationFilter;
             app.task(app.authenticated(() -> app.services().accountApplications.list(app.user(), filter)), records -> {
                 source.set(records);
                 render.run();
             });
         };
-        status.setOnAction(e -> refresh.run());
+        status.addActionListener(e -> refresh.run());
         refresh.run();
     }
 
     private void applicationDetails(AccountApplication a) {
-        var detail = new VBox(9, w.t().badge(a.status()), w.t().paragraph(a.fullName() + "  ·  " + a.role()),
+        var detail = column(9, w.t().badge(a.status()), w.t().paragraph(a.fullName() + "  ·  " + a.role()),
                 w.t().paragraph(a.email() + "  ·  " + a.username()),
                 w.t().paragraph("Department: " + Objects.toString(a.department(), "—") + "  ·  Staff ID: " + Objects.toString(a.staffId(), "—")),
                 w.t().paragraph("Submitted: " + a.submittedAt()),
                 w.t().paragraph("Reviewed by: " + Objects.toString(a.reviewerName(), "—")),
                 w.t().paragraph("Review note: " + Objects.toString(a.reviewNote(), "—")));
-        var actions = new ArrayList<Button>();
+        var actions = new ArrayList<JButton>();
         if (a.status().equals("Pending")) {
             actions.add(w.button("Approve", true, () -> reviewApplication(a, "Approved")));
             actions.add(w.button("Reject", false, () -> reviewApplication(a, "Rejected")));
@@ -80,12 +76,11 @@ final class ManagementPages {
 
     private void reviewApplication(AccountApplication a, String decision) {
         boolean approve = decision.equals("Approved");
-        var verified = new CheckBox("I independently verified the applicant’s university identity.");
-        verified.setWrapText(true);
+        var verified = new JCheckBox("I independently verified the applicant’s university identity.");
         var note = area("");
-        var fields = new VBox(9, w.t().paragraph(a.fullName() + "  ·  " + a.role()));
-        if (approve) fields.getChildren().add(verified);
-        fields.getChildren().add(field(approve ? "Review note (optional)" : "Reason for rejection", note));
+        var fields = column(9, w.t().paragraph(a.fullName() + "  ·  " + a.role()));
+        if (approve) append(fields, verified);
+        append(fields, field(approve ? "Review note (optional)" : "Reason for rejection", note));
         app.edit(approve ? "Approve application" : "Reject application", fields,
                 approve ? "Approve" : "Reject", () -> {
                     String value = note.getText();
@@ -101,49 +96,42 @@ final class ManagementPages {
     void catalogPage() {
         var add = w.button(ADD_LABEL.get(catalogTab), true, () -> catalogForm(catalogTab, null));
         w.title("ADMINISTRATION", "Campus manager", "Choose the records you want to view or add.", add);
-        var tabs = new FlowPane(7, 7);
-        var data = new VBox(10);
-        var group = new ToggleGroup();
+        var tabs = wrap(7, 7);
+        var data = column(10);
+        var group = new ButtonGroup();
         for (String name : List.of("Departments", "Buildings", "Lecture halls", "Course units", "Student groups", "Equipment types")) {
-            var tab = new ToggleButton(name);
-            tab.setToggleGroup(group);
+            var tab = new JToggleButton(name);
+            group.add(tab);
             tab.setSelected(name.equals(catalogTab));
-            tab.setMinHeight(36);
-            tab.styleProperty().bind(Bindings.createStringBinding(() -> {
-                String fill = tab.isSelected() || tab.isHover() ? "-hs-tint" : "-hs-surface";
-                String edge = tab.isSelected() || tab.isFocused() ? "-hs-accent" : "-hs-line";
-                return "-fx-padding:7 12;-fx-background-color:" + fill + ";-fx-border-color:" + edge
-                        + ";-fx-border-radius:8;-fx-background-radius:8;-fx-text-fill:-hs-ink;-fx-cursor:hand;";
-            }, tab.selectedProperty(), tab.focusedProperty(), tab.hoverProperty()));
-            tab.setOnAction(event -> {
+            tab.addActionListener(event -> {
                 tab.setSelected(true);
                 catalogTab = name;
                 add.setText(ADD_LABEL.get(name));
                 renderCatalog(data);
             });
-            tabs.getChildren().add(tab);
+            append(tabs, tab);
         }
         w.body(tabs);
         w.body(data);
         renderCatalog(data);
     }
 
-    private void renderCatalog(VBox data) {
+    private void renderCatalog(JPanel data) {
         var c = w.catalog();
-        data.getChildren().clear();
+        replace(data);
         switch (catalogTab) {
-            case "Departments" -> data.getChildren().add(w.table(c.departments(), List.of("Department", "ID"), d -> cells(d.label(), d.id())));
-            case "Buildings" -> data.getChildren().add(w.table(c.buildings(), List.of("Building", "Code", "Location"), b -> cells(b.name(), b.code(), b.location())));
+            case "Departments" -> append(data, w.table(c.departments(), List.of("Department", "ID"), d -> cells(d.label(), d.id())));
+            case "Buildings" -> append(data, w.table(c.buildings(), List.of("Building", "Code", "Location"), b -> cells(b.name(), b.code(), b.location())));
             case "Lecture halls" -> {
                 var halls = w.table(c.halls(), List.of("Hall", "Building", "Capacity", "Floor", "Status"),
                         h -> cells(h.number(), h.buildingName(), h.capacity(), h.floor(), h.status()));
-                data.getChildren().addAll(halls, w.selection(halls, "Manage hall", this::manageHall));
+                append(data, halls, w.selection(halls, "Manage hall", this::manageHall));
             }
-            case "Course units" -> data.getChildren().add(w.table(c.courses(), List.of("Code", "Title", "Department"),
+            case "Course units" -> append(data, w.table(c.courses(), List.of("Code", "Title", "Department"),
                     r -> cells(r.code(), r.title(), c.department(r.departmentId()))));
-            case "Student groups" -> data.getChildren().add(w.table(c.groups(), List.of("Group", "Department", "Intake", "Study year"),
+            case "Student groups" -> append(data, w.table(c.groups(), List.of("Group", "Department", "Intake", "Study year"),
                     g -> cells(g.name(), c.department(g.departmentId()), g.intakeYear(), g.studyYear())));
-            case "Equipment types" -> data.getChildren().add(w.table(c.facilities(), List.of("Equipment", "Description"), f -> cells(f.name(), f.description())));
+            case "Equipment types" -> append(data, w.table(c.facilities(), List.of("Equipment", "Description"), f -> cells(f.name(), f.description())));
             default -> throw new IllegalStateException("Catalogue unavailable.");
         }
     }
@@ -160,10 +148,10 @@ final class ManagementPages {
         var year = text("1");
         var dept = lookup(w.catalog().departments(), null, false);
         var fields = switch (kind) {
-            case "Buildings" -> new VBox(9, field("Building code", code), field("Building name", name), field("Location", extra));
-            case "Course units" -> new VBox(9, field("Department", dept), field("Course code", code), field("Course title", name));
-            case "Student groups" -> new VBox(9, field("Department", dept), field("Group name", name), field("Intake year", intake), field("Study year", year));
-            case "Equipment types" -> new VBox(9, field("Equipment name", name), field("Description", extra));
+            case "Buildings" -> column(9, field("Building code", code), field("Building name", name), field("Location", extra));
+            case "Course units" -> column(9, field("Department", dept), field("Course code", code), field("Course title", name));
+            case "Student groups" -> column(9, field("Department", dept), field("Group name", name), field("Intake year", intake), field("Study year", year));
+            case "Equipment types" -> column(9, field("Equipment name", name), field("Description", extra));
             default -> field("Department name", name);
         };
         app.edit(ADD_LABEL.get(kind), fields, "Save", () -> {
@@ -189,7 +177,7 @@ final class ManagementPages {
     }
 
     private void manageHall(LectureHall hall) {
-        w.details("Manage " + hall.label(), new VBox(8, w.t().badge(hall.status()),
+        w.details("Manage " + hall.label(), column(8, w.t().badge(hall.status()),
                 w.t().paragraph(hall.buildingName() + "  ·  " + hall.capacity() + " seats")),
                 List.of(w.button("Edit hall", true, () -> hallForm(hall, null)),
                         w.button("Retire or remove hall", false, () -> w.confirm(
@@ -207,12 +195,12 @@ final class ManagementPages {
         var floor = text(existing != null ? existing.floor() : suggestion == null ? "" : value(suggestion, "floor"));
         var capacity = text(existing != null ? Integer.toString(existing.capacity()) : suggestion == null ? "" : value(suggestion, "capacity"));
         var active = choice(List.of("Active", "Inactive"), existing == null ? "Active" : existing.status());
-        var fields = new VBox(10, field("Building", building), field("Hall number", number),
+        var fields = column(10, field("Building", building), field("Hall number", number),
                 field("Floor (optional)", floor), field("Capacity", capacity));
-        if (existing != null) fields.getChildren().add(field("Status", active));
+        if (existing != null) append(fields, field("Status", active));
         app.edit(existing == null ? "Add lecture hall" : "Manage " + existing.label(), fields, "Save hall", () -> {
             int selected = required(building, "a building"), seats = integer(capacity, "Capacity");
-            String n = number.getText(), f = floor.getText(), status = active.getValue();
+            String n = number.getText(), f = floor.getText(), status = selected(active);
             return () -> {
                 if (existing == null) app.services().catalog.addHall(app.user(), selected, n, f, seats);
                 else app.services().catalog.editHall(app.user(), existing.id(), selected, n, f, seats, status);
@@ -226,9 +214,9 @@ final class ManagementPages {
                 w.button(blocks ? "Add hall block" : "Update equipment", true, () -> {
                     if (blocks) blockForm(); else equipmentForm(null);
                 }));
-        var tabs = new FlowPane(8, 8);
+        var tabs = wrap(8, 8);
         for (String name : List.of("Hall equipment", "Maintenance blocks"))
-            tabs.getChildren().add(w.button(name, careTab.equals(name), () -> { careTab = name; w.reload(); }));
+            append(tabs, w.button(name, careTab.equals(name), () -> { careTab = name; w.reload(); }));
         w.body(tabs);
         if (!blocks) {
             var table = w.table(w.catalog().equipment(), List.of("Hall", "Equipment", "Total", "Working", "Needs attention"),
@@ -242,14 +230,13 @@ final class ManagementPages {
                     b -> cells(b.hallLabel(), b.start(), b.end(), b.reason(), b.recordedBy(), b.status()));
             w.body(table);
             var cancel = w.button("Cancel block", false, () -> {
-                HallBlock block = table.getSelectionModel().getSelectedItem();
+                HallBlock block = table.selected();
                 w.confirm("Cancel maintenance block", "Open " + block.hallLabel() + " for reservations during this time?",
                         "Cancel block", () -> app.services().blocks.cancel(app.user(), block.id()), "Hall block cancelled.");
             });
-            cancel.disableProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(() -> {
-                var selected = table.getSelectionModel().getSelectedItem();
-                return selected == null || !"Active".equals(selected.status());
-            }, table.getSelectionModel().selectedItemProperty()));
+            Runnable enableCancel = () -> cancel.setEnabled(table.selected() != null && "Active".equals(table.selected().status()));
+            table.onSelect(enableCancel);
+            enableCancel.run();
             w.body(cancel);
         });
     }
@@ -259,7 +246,7 @@ final class ManagementPages {
         var facility = lookup(w.catalog().facilityChoices(), previous == null ? null : previous.facilityId(), false);
         var total = text(previous == null ? "1" : Integer.toString(previous.quantity()));
         var working = text(previous == null ? "1" : Integer.toString(previous.workingQuantity()));
-        app.edit("Update equipment", new VBox(9, field("Hall", hall), field("Equipment type", facility),
+        app.edit("Update equipment", column(9, field("Hall", hall), field("Equipment type", facility),
                 field("Total quantity", total), field("Working quantity", working)), "Save equipment", () -> {
             int h = required(hall, "a hall"), f = required(facility, "an equipment type");
             int t = integer(total, "Quantity"), k = integer(working, "Working quantity");
@@ -269,12 +256,12 @@ final class ManagementPages {
 
     private void blockForm() {
         var hall = lookup(w.catalog().hallChoices(), null, false);
-        var from = new DatePicker(today().plusDays(1));
-        var to = new DatePicker(today().plusDays(1));
+        var from = new DateField(today().plusDays(1));
+        var to = new DateField(today().plusDays(1));
         var start = text("09:00");
         var end = text("10:00");
         var reason = area("");
-        app.edit("Add hall block", new VBox(9, field("Hall", hall),
+        app.edit("Add hall block", column(9, field("Hall", hall),
                 row(field("Start date", from), field("Start time", start)),
                 row(field("End date", to), field("End time", end)), field("Reason", reason)), "Save block", () -> {
             int id = required(hall, "a hall");
@@ -291,17 +278,17 @@ final class ManagementPages {
         var filter = lookup(w.catalog().departments(), null, true);
         var query = text("");
         w.body(row(field("Department", filter), field("Search accounts", query)));
-        var output = new VBox(9);
+        var output = column(9);
         w.body(output);
-        var source = new SimpleObjectProperty<List<AccountSummary>>(List.of());
+        var source = new java.util.concurrent.atomic.AtomicReference<List<AccountSummary>>(List.of());
         Runnable render = () -> {
             String input = query.getText().strip().toLowerCase(Locale.ROOT);
             var table = w.table(source.get().stream().filter(a -> contains(input, a.fullName(), a.username(), a.email())).toList(),
                     List.of("Name", "Username", "Department", "Email", "Role", "Status"),
                     a -> cells(a.fullName(), a.username(), a.department(), a.email(), a.role(), a.active() ? "Active" : "Inactive"));
-            output.getChildren().setAll(table, w.selection(table, "Manage account", this::managePerson));
+            replace(output, table, w.selection(table, "Manage account", this::managePerson));
         };
-        query.textProperty().addListener((obs, old, value) -> render.run());
+        onText(query, () -> render.run());
         Runnable refresh = () -> {
             Integer department = optional(filter);
             app.task(app.authenticated(() -> app.services().accounts.list(app.user(), department)), records -> {
@@ -309,7 +296,7 @@ final class ManagementPages {
                 render.run();
             });
         };
-        filter.setOnAction(e -> refresh.run());
+        filter.addActionListener(e -> refresh.run());
         refresh.run();
     }
 
@@ -319,17 +306,17 @@ final class ManagementPages {
         var username = text("");
         var dept = lookup(w.catalog().departments(), null, true);
         var role = choice(List.of("Student", "Lecturer", "AdminStaff"), "Lecturer");
-        var pass = new PasswordField();
-        var confirm = new PasswordField();
-        app.edit("Provision account", new VBox(9, field("Full name", name), field("Email", email), field("Username", username),
+        var pass = new JPasswordField();
+        var confirm = new JPasswordField();
+        app.edit("Provision account", column(9, field("Full name", name), field("Email", email), field("Username", username),
                 field("Department", dept), field("Role", role), password("Password", pass), field("Confirm password", confirm)),
                 "Create account", () -> {
-                    if (!pass.getText().equals(confirm.getText())) throw new IllegalArgumentException("The passwords do not match.");
+                    if (!DesktopApplication.matches(pass, confirm)) throw new IllegalArgumentException("The passwords do not match.");
                     var draft = new AccountDraft(optional(dept), name.getText(), email.getText(), username.getText());
-                    String selected = role.getValue();
-                    char[] secret = pass.getText().toCharArray();
-                    pass.clear();
-                    confirm.clear();
+                    String selected = selected(role);
+                    char[] secret = pass.getPassword();
+                    pass.setText("");
+                    confirm.setText("");
                     return () -> {
                         try { app.services().accounts.provision(app.user(), draft, secret, selected); }
                         finally { Arrays.fill(secret, '\0'); }
@@ -339,11 +326,11 @@ final class ManagementPages {
 
     private void managePerson(AccountSummary account) {
         var role = choice(List.of("Student", "Lecturer", "AdminStaff"), account.role());
-        var active = new CheckBox("Account is active");
+        var active = new JCheckBox("Account is active");
         active.setSelected(account.active());
-        app.edit("Manage account access", new VBox(9, w.t().paragraph(account.fullName()), field("Role", role), active),
+        app.edit("Manage account access", column(9, w.t().paragraph(account.fullName()), field("Role", role), active),
                 "Save access", () -> {
-                    String selected = role.getValue();
+                    String selected = selected(role);
                     boolean enabled = active.isSelected();
                     return () -> app.services().accounts.manage(app.user(), account.id(), selected, enabled);
                 }, () -> w.saved("Account access updated."));
@@ -364,19 +351,19 @@ final class ManagementPages {
         var hall = lookup(w.catalog().hallChoices(), selectedHall, false);
         var category = choice(List.of("Equipment", "Capacity", "Other"), "Equipment");
         var details = area("");
-        app.edit("Report a room issue", new VBox(9, field("Lecture hall", hall), field("Category", category), field("Details", details)),
+        app.edit("Report a room issue", column(9, field("Lecture hall", hall), field("Category", category), field("Details", details)),
                 "Send report", () -> {
                     int h = required(hall, "a hall");
-                    String type = category.getValue(), description = details.getText();
+                    String type = selected(category), description = details.getText();
                     return () -> app.services().issues.report(app.user(), h, type, description);
                 }, () -> w.saved("Room report sent."));
     }
 
     private void issueDetails(RoomIssue issue) {
-        var body = new VBox(9, w.t().badge(issue.status()), w.t().paragraph(issue.hallLabel() + "  ·  " + issue.category()),
+        var body = column(9, w.t().badge(issue.status()), w.t().paragraph(issue.hallLabel() + "  ·  " + issue.category()),
                 w.t().paragraph(issue.details()), w.t().paragraph("Reported: " + issue.createdAt() + " by " + issue.reporterName()),
                 w.t().paragraph("Resolution: " + Objects.toString(issue.reviewNote(), "—")));
-        var actions = new ArrayList<Button>();
+        var actions = new ArrayList<JButton>();
         if (app.admin() && "Open".equals(issue.status())) actions.add(w.button("Resolve report", true, () -> {
             var note = area("");
             app.edit("Resolve room report", field("Resolution note", note), "Resolve", () -> {
@@ -389,7 +376,7 @@ final class ManagementPages {
 
     void campus() {
         var campus = w.campusData();
-        var actions = new ArrayList<Node>();
+        var actions = new ArrayList<Component>();
         actions.add(link("Campus map", value(campus, "mapUrl")));
         actions.add(link("Course materials", "https://ekel.kln.ac.lk"));
         actions.add(w.button("Photo credits", false, this::photoCredits));
@@ -397,9 +384,8 @@ final class ManagementPages {
                 "Add missing reference rows and preserve existing halls, accounts and reservations.",
                 "Load references", () -> CampusDirectory.install(app.services(), app.user()), "Campus references loaded.")));
         w.title("UNIVERSITY OF KELANIYA", "Explore Kelaniya campus.", "University reference data and teaching spaces from published sources.",
-                actions.toArray(Node[]::new));
-        var photo = Theme.photoCard("kelaniya-computing.jpg", w.t().label("Campus spaces & timetables", 28, "#ffffff", true));
-        photo.setMinHeight(180);
+                actions.toArray(Component[]::new));
+        var photo = Theme.photoCard("kelaniya-computing.jpg", w.t().label("Campus spaces & timetables", 28, "#ffffff", true), 180);
         w.body(photo);
         List<JsonObject> faculties = objects(campus, "faculties");
         var names = new ArrayList<String>();
@@ -407,29 +393,29 @@ final class ManagementPages {
         faculties.stream().map(f -> value(f, "name")).forEach(names::add);
         var selection = choice(names, "All faculties");
         var query = text("");
-        var directory = new VBox(10);
-        var buildingsAndVenues = new VBox(12);
+        var directory = column(10);
+        var buildingsAndVenues = column(12);
         w.body(row(field("Faculty", selection), field("Find department", query)));
         w.body(directory);
         Runnable render = () -> {
             String term = query.getText().strip().toLowerCase(Locale.ROOT);
-            directory.getChildren().clear();
+            replace(directory);
             for (var faculty : faculties) {
                 String name = value(faculty, "name");
-                if (!selection.getValue().equals("All faculties") && !selection.getValue().equals(name)) continue;
+                if (!selected(selection).equals("All faculties") && !selected(selection).equals(name)) continue;
                 var departments = new ArrayList<String>();
                 for (var department : faculty.getAsJsonArray("departments")) {
                     if (contains(term, department.getAsString(), name)) departments.add(department.getAsString());
                 }
                 if (departments.isEmpty()) continue;
-                directory.getChildren().add(w.t().card(w.t().label(name, 16, w.t().ink, true),
+                append(directory, w.t().card(w.t().label(name, 16, w.t().ink, true),
                         w.t().paragraph(value(faculty, "location") + "  ·  " + String.join("  /  ", departments)),
                         link("University source", value(faculty, "source"))));
             }
-            if (directory.getChildren().isEmpty()) directory.getChildren().add(w.t().paragraph("No departments match your search."));
+            if (directory.getComponentCount() == 0) append(directory, w.t().paragraph("No departments match your search."));
         };
         Runnable renderVenues = () -> {
-            String name = selection.getValue();
+            String name = selected(selection);
             String id = faculties.stream().filter(f -> value(f, "name").equals(name))
                     .map(f -> value(f, "id")).findFirst().orElse(null);
             var buildings = objects(campus, "buildings").stream()
@@ -441,25 +427,25 @@ final class ManagementPages {
                     List.of("Building", "Room", "Floor", "Published seats", "Status"),
                     v -> cells(value(v, "buildingCode"), value(v, "number"), value(v, "floor"), value(v, "capacity"),
                             configured(v) ? "Configured" : "Not configured"));
-            buildingsAndVenues.getChildren().setAll(
+            replace(buildingsAndVenues,
                     w.t().label("Building codes and teaching spaces", 20, w.t().ink, true),
                     w.t().paragraph("Confirm capacity and equipment with the faculty office before enabling bookings."),
                     catalogue, w.selection(catalogue, "Building reference", b -> w.details(value(b, "name"),
-                            new VBox(9, w.t().paragraph(value(b, "location")), link("University source", value(b, "source"))), List.of())),
+                            column(9, w.t().paragraph(value(b, "location")), link("University source", value(b, "source"))), List.of())),
                     venues, w.selection(venues, "Venue details", this::venueDetails));
         };
-        selection.setOnAction(e -> { render.run(); renderVenues.run(); });
-        query.textProperty().addListener((a, b, c) -> render.run());
+        selection.addActionListener(e -> { render.run(); renderVenues.run(); });
+        onText(query, () -> render.run());
         render.run();
         w.body(buildingsAndVenues);
         renderVenues.run();
     }
 
     private void venueDetails(JsonObject venue) {
-        var details = new VBox(9, w.t().paragraph(value(venue, "buildingCode") + " / " + value(venue, "number")),
+        var details = column(9, w.t().paragraph(value(venue, "buildingCode") + " / " + value(venue, "number")),
                 w.t().paragraph("Published seating: " + (value(venue, "capacity").isBlank() ? "Unconfirmed" : value(venue, "capacity"))),
                 link("University source", value(venue, "source")));
-        var actions = new ArrayList<Button>();
+        var actions = new ArrayList<JButton>();
         w.catalog().halls().stream().filter(h -> h.buildingCode().equals(value(venue, "buildingCode"))
                 && h.number().equalsIgnoreCase(value(venue, "number"))).findFirst()
                 .ifPresent(hall -> actions.add(w.button("View hall", true, () -> w.openHall(hall))));
@@ -473,20 +459,18 @@ final class ManagementPages {
     }
 
     private void photoCredits() {
-        var credits = new VBox(8);
+        var credits = column(8);
         for (var photo : objects(w.campusData(), "photos")) {
-            credits.getChildren().add(link(value(photo, "title") + " · " + value(photo, "author") + " · " + value(photo, "license"), value(photo, "source")));
+            append(credits, link(value(photo, "title") + " · " + value(photo, "author") + " · " + value(photo, "license"), value(photo, "source")));
         }
-        if (credits.getChildren().isEmpty()) credits.getChildren().add(link("Photo sources and licenses",
+        if (credits.getComponentCount() == 0) append(credits, link("Photo sources and licenses",
                 "https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/blob/main/PHOTO_CREDITS.md"));
         w.details("Campus photography", credits, List.of());
     }
 
-    private Hyperlink link(String label, String url) {
-        var link = new Hyperlink(label);
-        link.setStyle("-fx-text-fill:-hs-accent;");
-        link.setDisable(!url.startsWith("https://"));
-        link.setOnAction(e -> app.getHostServices().showDocument(url));
+    private JButton link(String label, String url) {
+        var link = w.t().link(label, () -> app.openLink(url));
+        link.setEnabled(url.startsWith("https://"));
         return link;
     }
 
@@ -504,15 +488,15 @@ final class ManagementPages {
 
     void reports() {
         w.title("UNIVERSITY OF KELANIYA", "Reports and insights.", "Scheduled reservations for your selected date range.");
-        var from = new DatePicker(reportFrom);
-        var to = new DatePicker(reportTo);
+        var from = new DateField(reportFrom);
+        var to = new DateField(reportTo);
         var kind = choice(List.of(ReportKind.values()), reportKind);
-        var result = new VBox(12);
+        var result = column(12);
         Runnable load = () -> {
             try {
                 reportFrom = date(from);
                 reportTo = date(to);
-                reportKind = kind.getValue();
+                reportKind = selected(kind);
                 app.task(app.authenticated(() -> {
                     var service = app.services().reports;
                     var actor = app.user();
@@ -522,7 +506,7 @@ final class ManagementPages {
                 }), records -> drawReport(result, records, reportKind));
             } catch (IllegalArgumentException ex) { app.notifyUser(ex.getMessage(), true); }
         };
-        w.body(w.t().card(new FlowPane(8, 8, field("From", from), field("To", to), field("Report", kind),
+        w.body(w.t().card(wrap(8, 8, field("From", from), field("To", to), field("Report", kind),
                 w.button("Apply range", true, load))));
         w.body(result);
         load.run();
@@ -530,97 +514,40 @@ final class ManagementPages {
 
     private record ReportData(ReportTable report, ReportTable totals, ReportTable usage) { }
 
-    private void drawReport(VBox pane, ReportData records, ReportKind kind) {
+    private void drawReport(JPanel pane, ReportData records, ReportKind kind) {
         var bookings = records.totals().rows().stream().mapToLong(r -> Long.parseLong(r.get(1))).sum();
         var minutes = records.usage().rows().stream().mapToLong(r -> Long.parseLong(r.get(3))).sum();
-        var pie = new PieChart();
-        pie.setTitle("Booking status");
-        pie.setPrefHeight(245);
-        pie.setPrefWidth(340);
-        pie.setAnimated(false);
-        var colors = Map.of("Approved", "#459b7a", "Pending", "#d8b36b", "Completed", "#648ec0",
-                "Cancelled", "#a0aeb3", "Rejected", "#bd786c");
-        records.totals().rows().forEach(r -> {
-            var slice = new PieChart.Data(r.get(0), Long.parseLong(r.get(1)));
-            slice.nodeProperty().addListener((o, before, node) -> {
-                if (node != null) node.setStyle("-fx-pie-color:" + colors.getOrDefault(slice.getName(), "#a0aeb3") + ";");
-            });
-            pie.getData().add(slice);
-        });
+        var pie = new ReportChart(w.t(), "Booking status", records.totals().rows().stream()
+                .map(r -> new ReportChart.Point(r.get(0), Long.parseLong(r.get(1)))).toList(), true);
         var hours = new TreeMap<String, Double>();
         records.usage().rows().forEach(r -> hours.merge(r.get(0), Long.parseLong(r.get(3)) / 60.0, Double::sum));
-        var bars = new BarChart<>(new NumberAxis(), new CategoryAxis());
-        bars.setTitle("Scheduled usage (hours)");
-        bars.setPrefHeight(245);
-        bars.setPrefWidth(400);
-        bars.setLegendVisible(false);
-        bars.setAnimated(false);
-        var series = new XYChart.Series<Number, String>();
-        hours.entrySet().stream().sorted(Map.Entry.<String, Double>comparingByValue().reversed()).limit(8)
-                .forEach(e -> {
-                    var entry = new XYChart.Data<Number, String>(e.getValue(), e.getKey());
-                    entry.nodeProperty().addListener((o, before, node) -> {
-                        if (node != null) node.setStyle("-fx-bar-fill:" + w.t().accent + ";");
-                    });
-                    series.getData().add(entry);
-                });
-        bars.getData().add(series);
+        var bars = new ReportChart(w.t(), "Scheduled usage (hours)", hours.entrySet().stream()
+                .sorted(Map.Entry.<String, Double>comparingByValue().reversed()).limit(8)
+                .map(e -> new ReportChart.Point(e.getKey(), e.getValue())).toList(), false);
         var report = records.report();
         var table = w.table(report.rows(), report.columns(), Function.identity());
-        table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
-        table.getColumns().forEach(c -> c.setPrefWidth(Math.max(115, c.getText().length() * 8.0)));
-        pane.getChildren().setAll(new FlowPane(10, 10, w.metric("Reservations", bookings), w.metric("Scheduled minutes", minutes),
+        table.wideColumns();
+        replace(pane, wrap(10, 10, w.metric("Reservations", bookings), w.metric("Scheduled minutes", minutes),
                         w.metric("Halls in use", hours.size())),
-                new FlowPane(10, 10,
-                        bookings == 0 ? w.t().card(w.t().label("Booking status", 16, Theme.ink, true), w.t().paragraph("No reservations in this period.")) : w.t().card(pie),
-                        hours.isEmpty() ? w.t().card(w.t().label("Scheduled usage", 16, Theme.ink, true), w.t().paragraph("No hall usage in this period.")) : w.t().card(bars)),
-                new FlowPane(8, 8, w.button("Export CSV", true, () -> w.exportReport(kind, report)),
+                wrap(10, 10,
+                        bookings == 0 ? w.t().card(w.t().label("Booking status", 16, w.t().ink, true), w.t().paragraph("No reservations in this period.")) : w.t().card(pie),
+                        hours.isEmpty() ? w.t().card(w.t().label("Scheduled usage", 16, w.t().ink, true), w.t().paragraph("No hall usage in this period.")) : w.t().card(bars)),
+                wrap(8, 8, w.button("Export CSV", true, () -> w.exportReport(kind, report)),
                         w.button("Print / PDF", false, () -> print(kind, report))), table);
     }
 
     private void print(ReportKind kind, ReportTable report) {
-        var job = PrinterJob.createPrinterJob();
-        if (job == null) {
+        if (javax.print.PrintServiceLookup.lookupPrintServices(null, null).length == 0) {
             app.notifyUser("No printer is available. You can export the report as CSV.", true);
             return;
         }
-        if (!job.showPrintDialog(app.stage())) return;
-        var layout = job.getJobSettings().getPageLayout();
-        double height = layout.getPrintableHeight(), width = layout.getPrintableWidth();
-        int fieldsPerSheet = Math.max(1, (int)(width / 88));
-        int rowsPerSheet = Math.max(1, (int)((height - 85) / 37));
-        for (int column = 0; column < report.columns().size(); column += fieldsPerSheet) {
-            int stop = Math.min(report.columns().size(), column + fieldsPerSheet);
-            for (int first = 0; first < Math.max(1, report.rows().size()); first += rowsPerSheet) {
-                var sheet = new VBox(6, new Label("HallSync  |  " + kind),
-                        new Label(reportFrom + " through " + reportTo + "  ·  Rows " + (first + 1) + " onwards"));
-                sheet.setPrefWidth(width);
-                sheet.setStyle("-fx-background-color:white;-fx-text-fill:black;-fx-font-size:10px;");
-                var grid = new GridPane();
-                grid.setHgap(4);
-                for (int c = column; c < stop; c++) {
-                    var constraints = new ColumnConstraints((width - 6 * fieldsPerSheet) / (stop - column));
-                    grid.getColumnConstraints().add(constraints);
-                    grid.add(printCell(report.columns().get(c), true), c-column, 0);
-                }
-                for (int i = first; i < Math.min(report.rows().size(), first+rowsPerSheet); i++) {
-                    for (int c = column; c < stop; c++) grid.add(printCell(report.rows().get(i).get(c), false), c-column, i-first+1);
-                }
-                sheet.getChildren().add(grid);
-                if (!job.printPage(sheet)) { job.cancelJob(); app.notifyUser("The print job could not finish.", true); return; }
-            }
+        var printTable = w.table(report.rows(), report.columns(), Function.identity()).component();
+        printTable.setFont(new Font(Theme.sans(), Font.PLAIN, 10));
+        var header = new java.text.MessageFormat("HallSync | " + kind + " | " + reportFrom + " – " + reportTo);
+        try {
+            printTable.print(JTable.PrintMode.FIT_WIDTH, header, new java.text.MessageFormat("Page {0}"), true, null, true);
+        } catch (java.awt.print.PrinterException e) {
+            app.notifyUser("The print job could not finish.", true);
         }
-        if (!job.endJob()) app.notifyUser("The print job could not finish.", true);
-    }
-
-    private Label printCell(String text, boolean header) {
-        var cell = new Label(text);
-        cell.setWrapText(true);
-        cell.setMaxWidth(Double.MAX_VALUE);
-        cell.setMinHeight(34);
-        cell.setMaxHeight(34);
-        cell.setPadding(new Insets(3));
-        cell.setStyle(header ? "-fx-background-color:#e4efec;-fx-font-weight:bold;" : "-fx-border-color:#dbe3e0;");
-        return cell;
     }
 }

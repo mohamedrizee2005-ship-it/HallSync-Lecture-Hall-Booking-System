@@ -1,8 +1,8 @@
 # HallSync · University of Kelaniya
 
-Lecture hall booking and campus space management with a **JavaFX desktop interface, Java OOP services, JDBC and MySQL 8.0.46**.
+Lecture hall booking and campus space management with a **Java Swing desktop interface, Java OOP services, JDBC and MySQL 8.0.46**.
 
-HallSync opens in a JavaFX desktop window. This edition uses the existing MySQL schema, account data and booking rules. The original browser edition is available on the [main branch](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/tree/main).
+HallSync opens in a Java Swing desktop window. This edition uses the existing MySQL schema, account data and booking rules. The previous browser edition is archived on the [pre-Swing backup branch](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/tree/backup/pre-swing-main).
 
 ## Start or update
 
@@ -19,7 +19,7 @@ Choose the guide for your laptop.
 
 These steps are for Windows 10/11. You need a **Java JDK**, **Apache Maven**, **MySQL Server 8.0.46** and **MySQL Workbench**. Install the tools once on each laptop. If a tool is already installed and works, keep it and continue with the next step.
 
-Maven downloads JavaFX for your operating system on the first build. Use JDK 21 or later, Maven 3, and a local MySQL Server compatible with the provided setup. You can run HallSync from the launcher or open its Maven project in VS Code or NetBeans.
+Swing is included in the JDK. Maven downloads the application libraries on the first build. Use JDK 21 or later, Maven 3, and a local MySQL Server compatible with the provided setup. You can run HallSync from the launcher or open its Maven project in VS Code or NetBeans.
 
 ### Step 1: Install Java JDK
 
@@ -64,9 +64,9 @@ If you already use MySQL and Workbench successfully, keep that installation and 
 
 ### Step 4: Download and extract HallSync
 
-1. Open the [HallSync JavaFX desktop edition](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/tree/feature/javafx-desktop). Check that the branch selector shows **feature/javafx-desktop**.
-2. Click **Code → Download ZIP**, or use [Download the latest ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/feature/javafx-desktop.zip).
-3. Right-click the downloaded ZIP → **Extract All**. Choose a folder on your laptop and finish extracting.
+1. Open the [HallSync Java Swing desktop edition](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/tree/main). Check that the branch selector shows **main**.
+2. Click **Code → Download ZIP**, or use [Download the latest ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip).
+3. Right-click the downloaded ZIP → **Extract All**. Extract into a short path such as `C:\Users\HP\HS` (use your Windows account folder). A short path also avoids Windows extraction error `0x80010135`.
 4. Open the extracted folder until you can see **`run_hallsync.cmd`**, **`application`** and **`database`** together. This is the project root. Run HallSync from here, rather than from inside the ZIP.
 
 Downloading the ZIP gives you the project files. Step 5 creates the database on your own MySQL Server; it does not download someone else's accounts or bookings.
@@ -149,14 +149,14 @@ DROP USER IF EXISTS 'hallsync_app'@'127.0.0.1';
 DROP ROLE IF EXISTS 'hallsync_application'@'%';
 ```
 
-5. Download the [JavaFX ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/feature/javafx-desktop.zip) and extract it into a new folder. Use the fresh folder as downloaded. An old `application/db.local.properties` contains the previous connection credentials.
+5. Download the [Java Swing ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip) and extract it into a new folder. Use the fresh folder as downloaded. An old `application/db.local.properties` contains the previous connection credentials.
 6. Continue at [Step 5, create the database](#step-5-create-the-database-with-the-one-sql-file). Run the full setup, save the **new** connection password, launch HallSync and create your first HallSync administrator. The installer restores the published campus reference data. When the new installation opens successfully, you can delete the old extracted HallSync folder.
 
 ## Run on macOS
 
 1. Install JDK 21 or later and Maven. Choose the JDK for your Mac's processor, Apple Silicon (AArch64) or Intel (x64). Check `java -version`, `javac -version` and `mvn -version` in Terminal.
 2. Install and start MySQL Server, then run `database/HallSync_Setup.sql` in Workbench on a fresh installation.
-3. In Terminal, open the extracted HallSync folder and run `sh run_hallsync.command`. The launcher builds a JAR with the JavaFX libraries for the current Mac.
+3. In Terminal, open the extracted HallSync folder and run `sh run_hallsync.command`. The launcher builds and starts the executable JAR.
 4. Use the same connection and account setup instructions above. If your existing HallSync installation already has working settings, copy its private `application/db.local.properties` into the new folder's `application` directory.
 
 ## Update an existing installation
@@ -167,7 +167,7 @@ Use this section when HallSync already works on your laptop and a newer version 
 
 1. **Stop the old HallSync application.** Close its console window, or press **Ctrl + C** in that window. Keep MySQL Server running.
 2. **Save your private settings.** Copy **`application/db.local.properties`** out of the old project folder to a safe private location before replacing or deleting that folder.
-3. **Download the new version.** Use **Code → Download ZIP** or [Download the latest ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/feature/javafx-desktop.zip). Extract it into a **new folder**.
+3. **Download the new version.** Use **Code → Download ZIP** or [Download the latest ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip). Extract it into a **new folder**.
 4. **Copy the one settings file.** Paste your saved **`db.local.properties`** into the new version's **`application`** folder. Keep that exact filename.
 5. **Check whether the database setup changed.** For a Java/interface-only update, continue to Step 6. If `database/HallSync_Setup.sql` changed, follow [When an update changes the database](#when-an-update-changes-the-database) first. The GitHub commit's changed-file list shows which files changed.
 6. **Start the new version.** Double-click the new folder's **`run_hallsync.cmd`**. It rebuilds the application from the updated code automatically; let the build finish.
@@ -307,10 +307,10 @@ The desktop UI calls the existing Java application services through a background
 | `application/src/main/java/lk/ac/kln/hallsync/auth` | Password hashing, authentication and privileged initialization |
 | `application/src/main/java/lk/ac/kln/hallsync/service` | Role rules, validation, booking, reports, calendar and room-report operations |
 | `application/src/main/java/lk/ac/kln/hallsync/repository` | Repository interfaces and JDBC implementations with bound parameters |
-| `application/src/main/java/lk/ac/kln/hallsync/desktop` | JavaFX windows, forms, charts, themes and workflow screens |
+| `application/src/main/java/lk/ac/kln/hallsync/desktop` | Java Swing windows, forms, charts, themes and workflow screens |
 | `application/src/main/resources/images` | Licensed University of Kelaniya campus photographs |
-| `application/src/test` and `application/tests` | Java/JDBC/API regression checks and JavaFX scene checks on disposable schemas |
-| `database/tests` | Constraints, privilege boundaries, transactions and concurrent approval checks |
+| `application/src/test/java` | Java/JDBC/API regression checks and Swing window checks on disposable schemas |
+| `application/src/test/java/lk/ac/kln/hallsync/StoredRuleCheck.java` | Constraints, privilege boundaries, transactions and concurrent approval checks |
 
 MySQL is the supported database. Existing normalized names are retained: `USER_ACCOUNT`, `DEPARTMENT`, `BUILDING`, `LECTURE_HALL`, `FACILITY`, `HALL_FACILITY`, `COURSE_UNIT`, `STUDENT_GROUP`, `BOOKING`, `BOOKING_GROUP`, `HALL_BLOCK`, `ACCOUNT_APPLICATION` and `ROOM_ISSUE`. The older lecturer application table is renamed safely during upgrade. A shared booking/timetable model avoids storing the same reservation in two conflicting `bookings` and `schedules` tables. The database has 13 tables, 80 columns, 19 foreign keys, 35 CHECK constraints, four reporting views and 37 procedures.
 
@@ -322,6 +322,17 @@ mvn clean package
 java -jar target/hallsync.jar
 ```
 
-The JavaFX migration keeps the Java service and JDBC regression checks. The legacy HTTP adapter is compiled only as a test fixture, alongside desktop workflow checks. The packaged application runs JavaFX directly. Maven's standard build compiles these checks; the MySQL test runner executes them against disposable schemas.
+The desktop uses standard Swing with Java2D styling. The legacy HTTP adapter is compiled as a Java test fixture for regression checks. System printing uses the native dialog and the fonts available on the computer. The migration preserves the campus photography, palette, sign-in split layout, navigation and workflows using native controls.
 
-JavaFX controls and system printing adapt to the desktop platform. The migration preserves the campus photography, palette, sign-in split layout, navigation and workflows using native controls.
+### Run the integration checks
+
+Use a disposable MySQL 8.0.46 test instance and an active desktop display. From the repository root, build the project and run the Java test entry point. Set `HALLSYNC_RUN_INTEGRATION_TESTS=1` first. If needed, set `HALLSYNC_TEST_HOST`, `HALLSYNC_TEST_PORT`, `HALLSYNC_TEST_USER` and `HALLSYNC_TEST_PASSWORD` for the test instance. The runner creates uniquely named schemas, roles and synthetic accounts and drops those objects after testing.
+
+```sh
+mvn -f application/pom.xml clean package
+java -cp application/target/test-classes:application/target/hallsync.jar lk.ac.kln.hallsync.DatabaseIntegration
+```
+
+Use a semicolon as the Windows classpath separator. The Swing tests save screenshots under `application/target`. The included photography is already packaged. To verify or restore it, run `java -cp application/target/hallsync.jar application/tools/RestoreCampusPhotos.java` from the repository root.
+
+Native window chrome, calendar controls, scrollbars and the print dialog follow each operating system. Segoe UI and Georgia are used where available, with installed fallback fonts elsewhere.

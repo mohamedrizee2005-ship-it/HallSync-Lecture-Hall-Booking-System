@@ -1,199 +1,215 @@
 package lk.ac.kln.hallsync.desktop;
 
-import javafx.beans.binding.Bindings;
-import javafx.geometry.Insets;
-import javafx.geometry.Pos;
-import javafx.scene.Node;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.OverrunStyle;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
-import javafx.scene.layout.*;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.SVGPath;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
-
+import javax.imageio.ImageIO;
+import javax.swing.*;
+import javax.swing.border.AbstractBorder;
+import javax.swing.plaf.ColorUIResource;
+import java.awt.*;
+import java.awt.event.*;
+import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 
-/** Native controls inherit this palette from their scene, including during a theme change. */
+import static lk.ac.kln.hallsync.desktop.Forms.*;
+
 final class Theme {
-    private static final Map<String, Image> IMAGES = new HashMap<>();
+    private static final Map<String, BufferedImage> IMAGES = new HashMap<>();
     final boolean dark;
-    static final String paper = "-hs-paper", surface = "-hs-surface", ink = "-hs-ink", muted = "-hs-muted",
-            line = "-hs-line", nav = "-hs-nav", navSoft = "-hs-nav-soft", accent = "-hs-accent",
-            tint = "-hs-tint", gold = "-hs-gold", rose = "-hs-rose";
-
-    Theme(boolean dark) { this.dark = dark; }
-
-    void root(Region node) {
-        String palette = dark ? """
-                -hs-paper:#0e1c24; -hs-surface:#172b35; -hs-ink:#edf4f1; -hs-muted:#b0c3c2;
-                -hs-line:#344d55; -hs-field:#10232d; -hs-nav:#0b1921; -hs-nav-soft:#21403f;
-                -hs-accent:#79d9b8; -hs-hover:#96e4c9; -hs-on-accent:#0a3027; -hs-tint:#204138;
-                -hs-gold:#f1d494; -hs-gold-bg:#453922; -hs-rose:#ffb6a9; -hs-rose-bg:#452e31;
-                -hs-info:#b5d6ef; -hs-info-bg:#263b4b;
-                """ : """
-                -hs-paper:#f4f6f2; -hs-surface:#ffffff; -hs-ink:#172f32; -hs-muted:#4d6566;
-                -hs-line:#ccdad4; -hs-field:#fbfcfa; -hs-nav:#122c32; -hs-nav-soft:#254741;
-                -hs-accent:#1c7059; -hs-hover:#155a48; -hs-on-accent:#ffffff; -hs-tint:#e3f1e9;
-                -hs-gold:#79530d; -hs-gold-bg:#fbefd1; -hs-rose:#944237; -hs-rose-bg:#fae7e2;
-                -hs-info:#315a76; -hs-info-bg:#e4eff7;
-                """;
-        node.setStyle(palette + """
-                -fx-base:-hs-surface; -fx-background:-hs-paper; -fx-background-color:-hs-paper;
-                -fx-control-inner-background:-hs-field; -fx-control-inner-background-alt:-hs-surface;
-                -fx-text-background-color:-hs-ink; -fx-text-inner-color:-hs-ink; -fx-accent:-hs-accent;
-                -fx-text-box-border:-hs-line; -fx-focus-color:-hs-accent; -fx-faint-focus-color:transparent;
-                -fx-font-family:'Segoe UI'; -fx-font-size:13px;
-                """);
+    final String paper, surface, ink, muted, line, field, nav, navSoft, accent, hover, onAccent, tint, gold, rose;
+    Theme(boolean dark) {
+        this.dark = dark;
+        paper = dark ? "#0e1c24" : "#f4f6f2"; surface = dark ? "#172b35" : "#ffffff";
+        ink = dark ? "#edf4f1" : "#172f32"; muted = dark ? "#b0c3c2" : "#4d6566";
+        line = dark ? "#344d55" : "#ccdad4"; field = dark ? "#10232d" : "#fbfcfa";
+        nav = dark ? "#0b1921" : "#122c32"; navSoft = dark ? "#21403f" : "#254741";
+        accent = dark ? "#79d9b8" : "#1c7059"; hover = dark ? "#96e4c9" : "#155a48";
+        onAccent = dark ? "#0a3027" : "#ffffff"; tint = dark ? "#204138" : "#e3f1e9";
+        gold = dark ? "#f1d494" : "#79530d"; rose = dark ? "#ffb6a9" : "#944237";
     }
-
-    Label label(String text, double size, String color, boolean bold) {
-        var label = new Label(text);
-        label.setTextOverrun(OverrunStyle.ELLIPSIS);
-        label.setFont(Font.font("Segoe UI", bold ? FontWeight.BOLD : FontWeight.NORMAL, size));
-        label.setStyle("-fx-text-fill:" + color + ";");
+    static Color color(String hex) { return Color.decode(hex); }
+    static String sans() { return fontFamily("Segoe UI", "Inter", "SansSerif"); }
+    static String serif() { return fontFamily("Georgia", "DejaVu Serif", "Serif"); }
+    private static String fontFamily(String... choices) {
+        var installed = java.util.List.of(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames());
+        for (String family : choices) if (installed.contains(family)) return family;
+        return choices[choices.length - 1];
+    }
+    void install() {
+        put("Panel.background", paper); put("Label.foreground", ink);
+        put("control", surface); put("text", ink); put("nimbusBase", surface);
+        put("nimbusLightBackground", field); put("nimbusFocus", accent);
+        put("nimbusSelectionBackground", tint); put("nimbusSelectedText", ink);
+        for (String control : java.util.List.of("TextField", "PasswordField", "TextArea", "ComboBox", "Table",
+                "TableHeader", "List", "Button", "ToggleButton", "CheckBox", "MenuItem", "PopupMenu", "ScrollPane", "Viewport")) {
+            put(control + ".background", field);
+            put(control + ".foreground", ink);
+            UIManager.put(control + ".font", new javax.swing.plaf.FontUIResource(sans(), Font.PLAIN, 13));
+        }
+        put("Table.alternateRowColor", surface);
+        put("Table.selectionBackground", tint); put("Table.selectionForeground", ink);
+    }
+    private void put(String key, String hex) { UIManager.put(key, new ColorUIResource(color(hex))); }
+    JLabel label(String text, int size, String color, boolean bold) {
+        var label = new JLabel(text);
+        label.setFont(new Font(sans(), bold ? Font.BOLD : Font.PLAIN, size));
+        label.setForeground(color(color));
         return label;
     }
-
-    Label paragraph(String text) {
-        var label = label(text, 14, muted, false);
-        label.setWrapText(true);
-        label.setMinHeight(Region.USE_PREF_SIZE);
-        return label;
+    JTextArea paragraph(String text) {
+        var note = new JTextArea(text);
+        note.setUI(new javax.swing.plaf.basic.BasicTextAreaUI());
+        note.setEditable(false); note.setFocusable(false); note.setOpaque(false);
+        note.setLineWrap(true); note.setWrapStyleWord(true);
+        note.setFont(new Font(sans(), Font.PLAIN, 14));
+        note.setForeground(color(muted));
+        note.setBorder(null);
+        return note;
     }
-
-    Label title(String text) {
-        var label = label(text, 30, ink, true);
-        label.setWrapText(true);
-        return label;
+    JLabel title(String text) { return label(text, 29, ink, true); }
+    JLabel eyebrow(String text) { return label(text, 11, accent, true); }
+    JButton button(String label, boolean primary, Runnable action) {
+        return styledButton(label, primary ? accent : surface, primary ? hover : tint,
+                primary ? onAccent : ink, primary ? accent : line, action);
     }
-
-    Label eyebrow(String text) { return label(text, 11, accent, true); }
-
-    Button button(String label, boolean primary, Runnable action) {
-        var button = new Button(label);
-        button.setWrapText(true);
-        button.setMinHeight(36);
-        button.styleProperty().bind(Bindings.createStringBinding(() -> {
-            boolean hot = button.isHover() || button.isPressed();
-            String fill = primary ? (hot ? "-hs-hover" : accent) : (hot ? tint : surface);
-            String border = button.isFocused() ? accent : primary ? fill : line;
-            return "-fx-background-color:" + fill + ";-fx-text-fill:" + (primary ? "-hs-on-accent" : ink)
-                    + ";-fx-border-color:" + border + ";-fx-border-width:1.5;-fx-background-radius:9;"
-                    + "-fx-border-radius:9;-fx-padding:7 14;-fx-font-weight:bold;-fx-cursor:hand;";
-        }, button.hoverProperty(), button.pressedProperty(), button.focusedProperty()));
-        button.setOnAction(event -> action.run());
+    JButton link(String label, Runnable action) { return styledButton(label, surface, tint, accent, line, action); }
+    JButton nav(String text, Icon icon, boolean active, Runnable action) {
+        var button = styledButton(text, active ? navSoft : nav, navSoft, "#ecf5f0", active ? "#72bc9d" : nav, action);
+        button.putClientProperty("hallsync.fillWidth", true);
+        button.setIcon(icon);
+        button.setIconTextGap(10);
+        button.setHorizontalAlignment(SwingConstants.LEADING);
         return button;
     }
-
-    Button nav(String text, Node icon, boolean active, Runnable action) {
-        var button = new Button(text, icon);
-        button.setMaxWidth(Double.MAX_VALUE);
-        button.setAlignment(Pos.CENTER_LEFT);
-        button.setAccessibleHelp(active ? "Current page" : "Open " + text);
-        button.styleProperty().bind(Bindings.createStringBinding(() -> {
-            String fill = active || button.isHover() || button.isFocused() ? navSoft : "transparent";
-            String edge = button.isFocused() ? "#a6e6cf" : active ? "#72bc9d" : "transparent";
-            return "-fx-background-radius:8;-fx-border-radius:8;-fx-border-width:0 0 0 3;"
-                    + "-fx-border-color:" + edge + ";-fx-background-color:" + fill + ";-fx-text-fill:#ecf5f0;"
-                    + "-fx-padding:7 11;-fx-graphic-text-gap:12;-fx-cursor:hand;"
-                    + (active ? "-fx-font-weight:bold;" : "");
-        }, button.hoverProperty(), button.focusedProperty()));
-        button.setOnAction(event -> action.run());
+    private JButton styledButton(String label, String fill, String hot, String foreground, String edge, Runnable action) {
+        var button = new JButton(label) {
+            @Override protected void paintComponent(Graphics graphics) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                smooth(g);
+                g.setColor(color(getModel().isRollover() ? hot : fill));
+                g.fillRoundRect(1, 1, getWidth() - 2, getHeight() - 2, 10, 10);
+                g.setColor(color(isFocusOwner() ? accent : edge));
+                g.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 10, 10);
+                g.dispose();
+                super.paintComponent(graphics);
+            }
+        };
+        button.setContentAreaFilled(false);
+        button.setFocusPainted(false);
+        button.setFont(new Font(sans(), Font.BOLD, 13));
+        button.setForeground(color(foreground));
+        pad(button, 9, 13, 9, 13);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.addActionListener(e -> action.run());
         return button;
     }
-
-    VBox card(Node... content) {
-        var card = new VBox(10, content);
-        card.setPadding(new Insets(17));
-        card.setStyle("-fx-background-color:" + surface + ";-fx-background-radius:17;-fx-border-radius:17;-fx-border-color:" + line + ";");
+    JPanel card(Component... content) {
+        var card = new JPanel(new BorderLayout()) {
+            @Override protected void paintComponent(Graphics graphics) {
+                var g = (Graphics2D) graphics.create();
+                smooth(g);
+                g.setColor(color(dark ? "#0a151b" : "#e9efeb"));
+                g.fillRoundRect(0, 2, getWidth() - 1, getHeight() - 2, 18, 18);
+                g.setColor(color(surface));
+                g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 3, 18, 18);
+                g.setColor(color(line));
+                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 3, 18, 18);
+                g.dispose();
+            }
+        };
+        card.setOpaque(false);
+        pad(card, 16);
+        card.add(column(9, content));
         return card;
     }
-
-    Label badge(String status) {
-        String[] colors = switch (status) {
-            case "Approved", "Active", "Available", "Resolved", "Configured" -> new String[]{accent, tint};
-            case "Rejected", "Inactive" -> new String[]{rose, "-hs-rose-bg"};
-            case "Pending", "Open", "Maintenance" -> new String[]{gold, "-hs-gold-bg"};
-            case "Completed" -> new String[]{"-hs-info", "-hs-info-bg"};
-            default -> new String[]{muted, paper};
+    JLabel badge(String status) {
+        String text = switch (status) {
+            case "Approved", "Active", "Available", "Resolved", "Configured" -> accent;
+            case "Rejected", "Inactive" -> rose;
+            case "Pending", "Open", "Maintenance" -> gold;
+            default -> muted;
         };
-        var chip = label(status, 11, colors[0], true);
-        chip.setMinWidth(Region.USE_PREF_SIZE);
-        chip.setPadding(new Insets(3, 9, 3, 9));
-        chip.setStyle("-fx-text-fill:" + colors[0] + ";-fx-background-color:" + colors[1] + ";-fx-background-radius:14;");
+        String background = switch (status) {
+            case "Rejected", "Inactive" -> dark ? "#452e31" : "#fae7e2";
+            case "Pending", "Open", "Maintenance" -> dark ? "#453922" : "#fbefd1";
+            default -> tint;
+        };
+        var chip = new JLabel(status) {
+            @Override protected void paintComponent(Graphics graphics) {
+                var g = (Graphics2D) graphics.create();
+                smooth(g); g.setColor(color(background));
+                g.fillRoundRect(0, 0, getWidth(), getHeight(), 15, 15);
+                g.dispose();
+                super.paintComponent(graphics);
+            }
+        };
+        chip.setFont(new Font(sans(), Font.BOLD, 11));
+        chip.setForeground(color(text)); pad(chip, 4, 9, 4, 9);
         return chip;
     }
-
-    static Image photo(String name) {
-        return IMAGES.computeIfAbsent(name, k -> new Image(
-                Objects.requireNonNull(Theme.class.getResource("/images/" + k)).toExternalForm(),
-                1250, 900, true, true));
+    static BufferedImage photo(String name) {
+        return IMAGES.computeIfAbsent(name, key -> {
+            try (var stream = Theme.class.getResourceAsStream("/images/" + key)) {
+                if (stream == null) throw new IOException("Missing campus image " + key);
+                return ImageIO.read(stream);
+            } catch (IOException e) { throw new IllegalStateException(e); }
+        });
     }
-
-    static StackPane photoPanel(String name, Node content) {
-        var panel = new StackPane();
-        var clip = new javafx.scene.shape.Rectangle();
-        panel.setClip(clip);
-        var photo = new ImageView(photo(name));
-        photo.setManaged(false);
-        var shade = new Region();
-        shade.setStyle("-fx-background-color:linear-gradient(to bottom right, rgba(7,24,32,0.84), rgba(8,30,34,0.50));");
-        panel.getChildren().addAll(photo, shade, content);
-        panel.widthProperty().addListener((obs, old, value) -> cover(panel, photo));
-        panel.heightProperty().addListener((obs, old, value) -> cover(panel, photo));
+    static JPanel photoCard(String name, Component content, int height) {
+        var panel = photoPanel(name, content, true);
+        panel.setPreferredSize(new Dimension(250, height));
         return panel;
     }
-
-    static StackPane photoCard(String name, Node content) {
-        var panel = photoPanel(name, content);
-        var clip = (javafx.scene.shape.Rectangle) panel.getClip();
-        clip.setArcWidth(23);
-        clip.setArcHeight(23);
+    static JPanel photoPanel(String name, Component content, boolean rounded) {
+        var image = photo(name);
+        var panel = new JPanel(new BorderLayout()) {
+            @Override protected void paintComponent(Graphics graphics) {
+                var g = (Graphics2D) graphics.create();
+                smooth(g);
+                int w = getWidth(), h = getHeight();
+                if (rounded) g.clip(new RoundRectangle2D.Double(0, 0, w, h, 20, 20));
+                double scale = Math.max((double) w / image.getWidth(), (double) h / image.getHeight());
+                int iw = (int)Math.ceil(image.getWidth() * scale), ih = (int)Math.ceil(image.getHeight() * scale);
+                g.drawImage(image, (w - iw)/2, (h - ih)/2, iw, ih, null);
+                g.setPaint(new GradientPaint(0, 0, new Color(7,24,32,211), w, h, new Color(8,30,34,113)));
+                g.fillRect(0, 0, w, h);
+                g.dispose();
+            }
+        };
+        panel.setOpaque(false);
+        panel.add(content);
         return panel;
     }
-
-    private static void cover(StackPane panel, ImageView photo) {
-        double w = panel.getWidth(), h = panel.getHeight();
-        Image image = photo.getImage();
-        double scale = Math.max(w / image.getWidth(), h / image.getHeight());
-        double width = Math.ceil(image.getWidth() * scale), height = Math.ceil(image.getHeight() * scale);
-        photo.setFitWidth(width);
-        photo.setFitHeight(height);
-        photo.relocate((w-width)/2, (h-height)/2);
-        var clip = (javafx.scene.shape.Rectangle) panel.getClip();
-        clip.setWidth(w);
-        clip.setHeight(h);
+    static void smooth(Graphics2D g) {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
     }
-
-    static StackPane mark() {
-        var mark = new StackPane(icon("M10 28V13l10-5 10 5v15 M15 28V17l5-2.5 5 2.5v11 M8 30h24 M20 16v14", "#234a40"));
-        mark.setMinSize(36, 36);
-        mark.setMaxSize(36, 36);
-        mark.setStyle("-fx-background-color:#d5dfc1;-fx-background-radius:10;");
+    static Icon icon(String kind, String hex) {
+        return new Icon() {
+            public int getIconWidth() { return 20; }
+            public int getIconHeight() { return 20; }
+            public void paintIcon(Component c, Graphics graphics, int x, int y) {
+                var g = (Graphics2D)graphics.create();
+                g.translate(x, y); smooth(g); g.setColor(color(hex)); g.setStroke(new BasicStroke(1.5f));
+                switch (kind) {
+                    case "Find a hall" -> { g.drawOval(2, 2, 11, 11); g.drawLine(12, 12, 18, 18); }
+                    case "Schedule" -> { g.drawRoundRect(2, 4, 16, 14, 3, 3); g.drawLine(3, 8, 17, 8); g.drawLine(6, 2, 6, 6); g.drawLine(14, 2, 14, 6); }
+                    case "Booking approvals", "Account approvals" -> { g.drawRoundRect(2, 2, 16, 16, 4, 4); g.drawLine(5, 10, 9, 14); g.drawLine(9, 14, 15, 6); }
+                    case "Reports" -> { g.drawLine(2, 18, 18, 18); g.drawLine(5, 15, 5, 10); g.drawLine(10, 15, 10, 6); g.drawLine(15, 15, 15, 2); }
+                    case "People" -> { g.drawOval(7, 2, 6, 6); g.drawArc(3, 10, 14, 13, 0, 180); }
+                    case "Sign out" -> { g.drawRect(2, 3, 9, 14); g.drawLine(7, 10, 18, 10); g.drawLine(14, 6, 18, 10); g.drawLine(14, 14, 18, 10); }
+                    case "Campus manager", "Mark" -> { g.drawPolygon(new int[]{2,10,18,18,2}, new int[]{8,2,8,18,18}, 5); g.drawRect(8, 10, 4, 8); }
+                    default -> { g.drawRoundRect(3, 2, 14, 16, 3, 3); for (int y1 = 6; y1 <= 14; y1 += 4) g.drawLine(6, y1, 14, y1); }
+                }
+                g.dispose();
+            }
+        };
+    }
+    static JLabel mark() {
+        var mark = new JLabel(icon("Mark", "#234a40"), SwingConstants.CENTER);
+        mark.setOpaque(true); mark.setBackground(color("#d5dfc1"));
+        mark.setPreferredSize(new Dimension(36, 36));
         return mark;
-    }
-
-    static String serif() {
-        for (String family : java.util.List.of("Georgia", "DejaVu Serif", "Times New Roman")) {
-            if (Font.getFamilies().contains(family)) return family;
-        }
-        return "Serif";
-    }
-
-    static Node icon(String path, String color) {
-        var shape = new SVGPath();
-        shape.setContent(path);
-        shape.setFill(Color.TRANSPARENT);
-        shape.setStroke(Color.web(color));
-        shape.setStrokeWidth(1.5);
-        var box = new StackPane(shape);
-        box.setMinSize(22, 22);
-        return box;
     }
 }
