@@ -44,6 +44,7 @@ public final class DesktopApplication {
     private Workspace workspace;
     private AuthenticatedUser user;
     private JComponent notice;
+
     private JTextArea authMessage;
     private String authView = "Sign in";
     private boolean running;
@@ -364,9 +365,11 @@ public final class DesktopApplication {
         clearNotice();
         surface.removeAll();
         surface.setBackground(Theme.color(theme.paper));
-        surface.add(content);
+        var transition = new Transition(content, Theme.color(theme.paper));
+        surface.add(transition);
         surface.revalidate();
         surface.repaint();
+        transition.play();
     }
 
     JScrollPane scroll(Component content) {

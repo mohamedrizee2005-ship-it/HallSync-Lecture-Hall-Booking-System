@@ -3,6 +3,7 @@
 Lecture hall booking and campus space management with a **Java Swing desktop interface, Java OOP services, JDBC and MySQL 8.0.46**.
 
 HallSync opens in a Java Swing desktop window. This edition uses the existing MySQL schema, account data and booking rules. The previous browser edition is archived on the [pre-Swing backup branch](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/tree/backup/pre-swing-main).
+![HallSync Swing administrator overview](.github/assets/hallsync-dark.webp)
 
 ## Start or update
 

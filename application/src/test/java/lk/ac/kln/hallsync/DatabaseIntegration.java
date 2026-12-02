@@ -25,6 +25,7 @@ public final class DatabaseIntegration {
     private final String port = System.getenv().getOrDefault("HALLSYNC_TEST_PORT", "3306");
     private final String testUser = System.getenv().getOrDefault("HALLSYNC_TEST_USER", "root");
     private final String testPassword = System.getenv().getOrDefault("HALLSYNC_TEST_PASSWORD", "");
+    private final String clientHost = Boolean.parseBoolean(System.getenv("HALLSYNC_TEST_DOCKER")) ? "%" : "127.0.0.1";
     private int checks;
 
     private DatabaseIntegration(Path root) throws IOException {
@@ -87,7 +88,7 @@ public final class DatabaseIntegration {
 
     private String install(Connection c, String db, String grants, String account, boolean fixtures) throws SQLException {
         String script = sql.replace("hallsync_db", db).replace("hallsync_application", grants)
-                .replace("'hallsync_app'", "'" + account + "'");
+                .replace("'hallsync_app'@'127.0.0.1'", "'" + account + "'@'" + clientHost + "'");
         query(c, "SET @hallsync_test_mode=" + (fixtures ? 1 : 0));
         String password = null;
         for (String command : statements(script)) {
@@ -136,7 +137,9 @@ public final class DatabaseIntegration {
                 check("Fresh setup is repeatable", install(c, first, firstRole, firstLogin, false) == null);
                 if (!dbOnly) {
                     var env = environment(firstPassword, ownerPassword(c, first));
-                    runJava("WebIntegrationCheck", temp, config(temp, first, firstLogin), env, "--first-install");
+                    var firstConfig = config(temp, first, firstLogin);
+                    runJava("desktop.DesktopIntegrationCheck", temp, firstConfig, env, "--first-install");
+                    runJava("WebIntegrationCheck", temp, firstConfig, env, "--first-install");
                     removeOwner(c);
                 }
 
@@ -175,6 +178,8 @@ public final class DatabaseIntegration {
                     query(c, "DELETE FROM BUILDING WHERE BuildingCode='B1'");
                     runJava("WebIntegrationCheck", temp, config, env);
                     runJava("desktop.DesktopIntegrationCheck", temp, config, env);
+                    if (System.getProperty("os.name").equals("Linux"))
+                        runJava("desktop.DesktopIntegrationCheck", temp, config, env, "--scale-check");
                     var finalRows = snapshot(c, "USER_ACCOUNT", "BOOKING", "DEPARTMENT", "BUILDING", "ACCOUNT_APPLICATION", "ROOM_ISSUE");
                     install(c, schema, role, login, true);
                     check("Rerunning installer retains user records, bookings, decisions and room reports",
@@ -183,7 +188,7 @@ public final class DatabaseIntegration {
                 System.out.println("JAVA_DATABASE_CHECKS_PASSED=" + checks);
             } finally {
                 removeOwner(c);
-                for (String account : List.of(login, firstLogin)) query(c, "DROP USER IF EXISTS '" + account + "'@'127.0.0.1'");
+                for (String account : List.of(login, firstLogin)) query(c, "DROP USER IF EXISTS '" + account + "'@'" + clientHost + "'");
                 for (String name : List.of(role, firstRole)) query(c, "DROP ROLE IF EXISTS '" + name + "'");
                 for (String name : List.of(schema, first)) query(c, "DROP DATABASE IF EXISTS " + name);
             }
@@ -272,6 +277,7 @@ public final class DatabaseIntegration {
         var command = new ArrayList<>(List.of(java, "-cp", target.resolve("test-classes") + File.pathSeparator + target.resolve("hallsync.jar"),
                 "lk.ac.kln.hallsync." + name, config.toString()));
         command.addAll(List.of(args));
+        if (Arrays.asList(args).contains("--scale-check")) command.add(1, "-Dsun.java2d.uiScale=2");
         Path log = Files.createTempFile(temp, "java-", ".log");
         var builder = new ProcessBuilder(command).directory(root.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
         builder.environment().putAll(env);

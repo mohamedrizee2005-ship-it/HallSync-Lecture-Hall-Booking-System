@@ -537,17 +537,14 @@ final class ManagementPages {
     }
 
     private void print(ReportKind kind, ReportTable report) {
-        if (javax.print.PrintServiceLookup.lookupPrintServices(null, null).length == 0) {
+        var job = java.awt.print.PrinterJob.getPrinterJob();
+        if (job.getPrintService() == null) {
             app.notifyUser("No printer is available. You can export the report as CSV.", true);
             return;
         }
-        var printTable = w.table(report.rows(), report.columns(), Function.identity()).component();
-        printTable.setFont(new Font(Theme.sans(), Font.PLAIN, 10));
-        var header = new java.text.MessageFormat("HallSync | " + kind + " | " + reportFrom + " – " + reportTo);
-        try {
-            printTable.print(JTable.PrintMode.FIT_WIDTH, header, new java.text.MessageFormat("Page {0}"), true, null, true);
-        } catch (java.awt.print.PrinterException e) {
-            app.notifyUser("The print job could not finish.", true);
-        }
+        job.setJobName("HallSync — " + kind);
+        job.setPrintable(new ReportPrint("HallSync  |  " + kind, reportFrom + " through " + reportTo, report));
+        if (job.printDialog()) app.task(app.authenticated(() -> { job.print(); return null; }),
+                ignored -> app.notifyUser("Report sent to the printer.", false));
     }
 }

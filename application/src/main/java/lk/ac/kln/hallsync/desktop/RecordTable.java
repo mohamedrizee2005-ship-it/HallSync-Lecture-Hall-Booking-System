@@ -89,7 +89,6 @@ final class RecordTable<T> extends JPanel {
             column.setPreferredWidth(Math.max(115, table.getColumnName(i).length() * 9));
         }
     }
-    JTable component() { return table; }
     T selected() {
         int index = table.getSelectedRow();
         return index < 0 ? null : records.get(table.convertRowIndexToModel(index));

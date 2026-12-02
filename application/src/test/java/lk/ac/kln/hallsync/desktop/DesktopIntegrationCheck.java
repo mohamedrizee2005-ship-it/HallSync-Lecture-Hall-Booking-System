@@ -29,6 +29,9 @@ public final class DesktopIntegrationCheck {
         }
         Path fresh = Files.createTempDirectory("hallsync-desktop-check-").resolve("db.local.properties");
         try {
+            if (Arrays.asList(args).contains("--first-install")) { bootstrap(config); return; }
+            if (Arrays.asList(args).contains("--scale-check")) { scaledDisplay(config); return; }
+            printLayout();
             open(fresh);
             await(() -> button("Test & connect").isPresent());
             check(!Files.exists(fresh), "Native first-start form leaves private settings untouched");
@@ -54,20 +57,18 @@ public final class DesktopIntegrationCheck {
             open(config);
             await(() -> enabled("Sign in to HallSync"));
             capture("signin");
-            click("Create a student account");
-            await(() -> enabled("Submit student application"));
-            capture("student-registration");
-            click("Back to sign in");
-            click("Register as a lecturer");
-            await(() -> enabled("Submit lecturer application"));
-            capture("lecturer-registration");
-            click("Back to sign in");
+            register(false);
+            register(true);
             login("ci_admin");
             capture("overview");
             for (String name : List.of("Booking approvals", "Account approvals", "Campus manager", "Hall care", "People", "Reports")) {
                 click(name);
                 await(() -> enabled(name) && controls(JTable.class).stream().anyMatch(Component::isShowing));
                 check(true, "Swing administrator opens " + name);
+                if (name.equals("Account approvals")) {
+                    reviewApplicant("swing_student", true);
+                    reviewApplicant("swing_lecturer", false);
+                }
                 if (name.equals("Campus manager")) {
                     fx(() -> {
                         controls(JToggleButton.class).stream().filter(t -> t.getText().equals("Buildings")).findFirst().orElseThrow().doClick();
@@ -76,11 +77,20 @@ public final class DesktopIntegrationCheck {
                     click("Add building");
                     await(() -> dialogControls(JTextField.class).stream().anyMatch(f -> "Building code".equals(f.getAccessibleContext().getAccessibleName())));
                     check(true, "Buildings tab opens its own Add building form");
-                    dialogClick("Cancel");
+                    fx(() -> {
+                        field(dialogControls(JTextField.class), "Building code").setText("SWING-01");
+                        field(dialogControls(JTextField.class), "Building name").setText("Synthetic Swing Building");
+                        field(dialogControls(JTextField.class), "Location").setText("Test location");
+                        return null;
+                    });
+                    dialogClick("Save");
+                    await(() -> controls(JTable.class).stream().anyMatch(table -> tableRow(table, 1, "SWING-01") >= 0));
+                    check(true, "The Swing building form writes through the catalogue service.");
                     capture("catalogue");
                 }
             }
             capture("reports");
+            exportThroughChooser("Export CSV", ".csv", "\uFEFF");
             click("Kelaniya campus");
             await(() -> controls(JButton.class).stream().anyMatch(h -> h.getText().equals("Campus map")));
             check(true, "Campus reference directory opens");
@@ -92,7 +102,7 @@ public final class DesktopIntegrationCheck {
             click(after);
             await(() -> enabled(before));
             click("Sign out");
-            login("ci_student");
+            login("swing_student");
             capture("student-overview");
             check(fx(() -> button("My bookings").isEmpty() && button("Account approvals").isEmpty()), "Student navigation excludes requester and administration actions");
             click("Room reports");
@@ -117,6 +127,7 @@ public final class DesktopIntegrationCheck {
             menu("Schedule");
             await(() -> enabled("Export week (.ics)"));
             capture("compact");
+            exportThroughChooser("Export week (.ics)", ".ics", "BEGIN:VCALENDAR");
             click("Menu");
             await(() -> menuItems().stream().anyMatch(i -> i.getText().equals("Sign out")));
             menu("Sign out");
@@ -198,6 +209,137 @@ public final class DesktopIntegrationCheck {
         }
     }
 
+    private static void reviewApplicant(String username, boolean approve) throws Exception {
+        await(() -> controls(JTable.class).stream().anyMatch(table -> tableRow(table, 1, username) >= 0));
+        fx(() -> {
+            var table = controls(JTable.class).stream().filter(t -> tableRow(t, 1, username) >= 0).findFirst().orElseThrow();
+            int row = tableRow(table, 1, username);
+            table.setRowSelectionInterval(row, row);
+            return null;
+        });
+        click("Review application");
+        String decision = approve ? "Approve" : "Reject";
+        dialogClick(decision);
+        String note = approve ? "Review note (optional)" : "Reason for rejection";
+        await(() -> dialogControls(JTextArea.class).stream().anyMatch(text -> note.equals(accessible(text))));
+        fx(() -> {
+            if (approve) dialogControls(JCheckBox.class).stream().filter(Component::isShowing).findFirst().orElseThrow().doClick();
+            field(dialogControls(JTextArea.class), note).setText("Synthetic university identity decision");
+            return null;
+        });
+        dialogClick(decision);
+        String result = approve ? "Application approved." : "Application rejected.";
+        await(() -> controls(JTextArea.class).stream().anyMatch(text -> result.equals(text.getText())));
+        check(true, "An administrator can " + decision.toLowerCase(Locale.ROOT) + " a Swing registration in the account queue.");
+    }
+
+    private static int tableRow(JTable table, int column, String value) {
+        if (table.getColumnCount() <= column) return -1;
+        for (int row = 0; row < table.getRowCount(); row++)
+            if (value.equals(table.getValueAt(row, column))) return row;
+        return -1;
+    }
+    private static void scaledDisplay(Path config) throws Exception {
+        open(config);
+        await(() -> enabled("Sign in to HallSync"));
+        double scale = fx(() -> stage.getGraphicsConfiguration().getDefaultTransform().getScaleX());
+        check(scale > 1.0, "High-DPI desktop applies display scaling");
+        capture("scaled-signin");
+        login("ci_admin");
+        check(fx(() -> button("View schedule").filter(b -> b.getWidth() > 40 && b.getHeight() > 20).isPresent()),
+                "High-DPI overview actions are visible and usable");
+        capture("scaled-overview");
+        if (fx(() -> enabled("Menu"))) {
+            click("Menu");
+            await(() -> menuItems().stream().anyMatch(i -> i.getText().equals("Sign out")));
+            menu("Sign out");
+        } else click("Sign out");
+        await(() -> enabled("Sign in to HallSync"));
+    }
+
+    private static void printLayout() {
+        var headers = List.of("Hall", "Lecturer", "Starts", "Ends", "Status");
+        var data = Collections.nCopies(8, List.of("F4 / 101", "Demo Lecturer", "09:00", "10:00", "Approved"));
+        var table = new lk.ac.kln.hallsync.model.ReportTable(headers, data);
+        var printable = new ReportPrint("HallSync | Preview", "Synthetic records", table);
+        var paper = new java.awt.print.Paper();
+        paper.setSize(310, 315);
+        paper.setImageableArea(15, 15, 280, 285);
+        var page = new java.awt.print.PageFormat();
+        page.setPaper(paper);
+        var image = new BufferedImage(310, 315, BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics();
+        try {
+            for (int i = 0; i < 4; i++) check(printable.print(graphics, page, i) == java.awt.print.Printable.PAGE_EXISTS,
+                    "Print renderer includes page " + (i + 1) + " of the wide report");
+            check(printable.print(graphics, page, 4) == java.awt.print.Printable.NO_SUCH_PAGE,
+                    "Print renderer stops at the end of the report");
+        } finally { graphics.dispose(); }
+    }
+    private static void bootstrap(Path config) throws Exception {
+        open(config);
+        click("Local installation setup");
+        click("Create administrator");
+        await(() -> controls(JPasswordField.class).stream().anyMatch(f -> "MySQL admin password".equals(accessible(f))));
+        capture("administrator-setup");
+        fx(() -> {
+            input("MySQL admin username").setText(System.getenv("HALLSYNC_BOOTSTRAP_TEST_USER"));
+            field(controls(JPasswordField.class), "MySQL admin password").setText(System.getenv("HALLSYNC_BOOTSTRAP_TEST_PASSWORD"));
+            input("Email address").setText("swing-first@example.invalid");
+            input("Username").setText("swing_first");
+            String secret = System.getenv("HALLSYNC_APPLICATION_TEST_PASSWORD");
+            field(controls(JPasswordField.class), "Choose a password").setText(secret);
+            field(controls(JPasswordField.class), "Confirm password").setText(secret);
+            return null;
+        });
+        click("Create administrator");
+        await(() -> enabled("Sign in to HallSync"));
+        login("swing_first");
+        check(fx(() -> enabled("Booking approvals")), "The first administrator can sign in and access staff controls");
+    }
+
+    private static void register(boolean lecturer) throws Exception {
+        String role = lecturer ? "lecturer" : "student";
+        click(lecturer ? "Register as a lecturer" : "Create a student account");
+        String submit = "Submit " + role + " application";
+        await(() -> enabled(submit));
+        capture(role + "-registration");
+        fx(() -> {
+            input("Full name").setText("Swing " + role + " fixture");
+            input("Email address").setText("swing-" + role + "@example.invalid");
+            input("Username").setText("swing_" + role);
+            if (lecturer) {
+                field(controls(JComboBox.class), "Department").setSelectedIndex(0);
+                input("Staff ID").setText("SWING-TEST-01");
+            }
+            String secret = System.getenv("HALLSYNC_APPLICATION_TEST_PASSWORD");
+            field(controls(JPasswordField.class), "Choose a password").setText(secret);
+            field(controls(JPasswordField.class), "Confirm password").setText(secret);
+            return null;
+        });
+        click(submit);
+        await(() -> controls(JTextArea.class).stream().anyMatch(a -> a.isShowing() && a.getText().startsWith("Application received.")));
+        check(true, "Swing " + role + " registration submits a pending application");
+    }
+
+    private static String accessible(JComponent component) { return component.getAccessibleContext().getAccessibleName(); }
+
+    private static void exportThroughChooser(String button, String extension, String expectedStart) throws Exception {
+        Path target = Files.createTempFile("hallsync-export-", extension);
+        Files.delete(target);
+        try {
+            click(button);
+            await(() -> dialogControls(JFileChooser.class).stream().anyMatch(Component::isShowing));
+            fx(() -> {
+                var chooser = dialogControls(JFileChooser.class).stream().filter(Component::isShowing).findFirst().orElseThrow();
+                chooser.setSelectedFile(target.toFile());
+                chooser.approveSelection();
+                return null;
+            });
+            await(() -> Files.isRegularFile(target) && controls(JTextArea.class).stream().anyMatch(a -> a.getText().startsWith("Saved ")));
+            check(Files.readString(target).startsWith(expectedStart), "Swing " + extension + " export saves its expected file format");
+        } finally { Files.deleteIfExists(target); }
+    }
     private static final String PURPOSE = "Native Swing verification request";
 
     private static void open(Path config) throws Exception {
@@ -218,7 +360,7 @@ public final class DesktopIntegrationCheck {
             return null;
         });
         click("Sign in to HallSync");
-        await(() -> enabled("Sign out") && enabled("View schedule"));
+        await(() -> enabled("View schedule"));
         check(true, "Swing sign-in opens the workspace for " + username);
     }
 

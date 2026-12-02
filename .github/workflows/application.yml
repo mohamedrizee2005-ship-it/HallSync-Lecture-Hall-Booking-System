@@ -43,4 +43,5 @@ jobs:
       - name: Check Swing, JDBC and database workflows
         env:
           HALLSYNC_RUN_INTEGRATION_TESTS: '1'
+          HALLSYNC_TEST_DOCKER: 'true'
         run: xvfb-run -a -s '-screen 0 1440x1000x24' java -cp application/target/test-classes:application/target/hallsync.jar lk.ac.kln.hallsync.DatabaseIntegration

@@ -36,6 +36,8 @@ final class Workspace {
     private LocalDate availableDate = today().plusDays(1);
     private String availableStart = TOMORROW_MORNING, availableEnd = TOMORROW_END, attendance = "30";
     private List<LectureHall> availability;
+    private String hallSearch = "", hallFaculty = "All faculties";
+    private Integer hallBuilding, hallEquipment;
     private Catalog catalog;
 
     record Catalog(List<LookupOption> departments, List<Building> buildings, List<LectureHall> halls,
@@ -68,7 +70,13 @@ final class Workspace {
         current = page;
         if (page.equals("Booking approvals")) bookingFilter = "Pending";
         if (page.equals("My bookings")) bookingFilter = "All statuses";
-        if (page.equals("Find a hall")) availability = null;
+        if (page.equals("Find a hall")) {
+            availability = null;
+            hallSearch = "";
+            hallFaculty = "All faculties";
+            hallBuilding = null;
+            hallEquipment = null;
+        }
         redraw();
     }
 
@@ -108,11 +116,13 @@ final class Workspace {
                 super.doLayout();
             }
         };
-        shell.add(header, BorderLayout.NORTH);
+        var main = new JPanel(new BorderLayout());
+        main.add(header, BorderLayout.NORTH);
+        main.add(body);
         shell.add(side, BorderLayout.WEST);
-        shell.add(body);
+        shell.add(main);
         app.show(shell);
-        reload();
+        loadPage(false);
     }
 
     private void addMenuPage(JPopupMenu popup, String page) {
@@ -157,8 +167,10 @@ final class Workspace {
                 && !(app.stage().getFocusOwner() instanceof javax.swing.text.JTextComponent)) reload();
     }
 
-    void reload() {
-        if (current.equals("Find a hall")) availability = null;
+    void reload() { loadPage(true); }
+
+    private void loadPage(boolean refreshAvailability) {
+        if (refreshAvailability && current.equals("Find a hall")) availability = null;
         var progress = DesktopApplication.progress();
         replace(content, row(progress, t().paragraph("Loading " + current.toLowerCase(Locale.ROOT) + "…")));
         app.task(app.authenticated(this::readCatalog), data -> {
@@ -272,16 +284,16 @@ final class Workspace {
         var start = text(availableStart);
         var end = text(availableEnd);
         var seats = text(attendance);
-        var term = text("");
+        var term = text(hallSearch);
         term.setToolTipText("Hall or building");
-        var building = lookup(catalog.buildingChoices(), null, true);
-        var facility = lookup(catalog.facilityChoices(), null, true);
+        var building = lookup(catalog.buildingChoices(), hallBuilding, true);
+        var facility = lookup(catalog.facilityChoices(), hallEquipment, true);
         building.setToolTipText("All buildings");
         facility.setToolTipText("Any equipment");
         var faculties = new ArrayList<String>();
         faculties.add("All faculties");
         for (var item : campusData.getAsJsonArray("faculties")) faculties.add(item.getAsJsonObject().get("name").getAsString());
-        var faculty = choice(faculties, "All faculties");
+        var faculty = choice(faculties, hallFaculty);
         var resultsHeading = t().label("", 20, t().ink, true);
         var resultsHint = t().paragraph("");
         var results = wrap(12, 12);
@@ -369,10 +381,10 @@ final class Workspace {
         onText(start, slotChanged);
         onText(end, slotChanged);
         onText(seats, slotChanged);
-        onText(term, () -> render.run());
-        building.addActionListener(e -> render.run());
-        facility.addActionListener(e -> render.run());
-        faculty.addActionListener(e -> render.run());
+        onText(term, () -> { hallSearch = term.getText(); render.run(); });
+        building.addActionListener(e -> { hallBuilding = optional(building); render.run(); });
+        facility.addActionListener(e -> { hallEquipment = optional(facility); render.run(); });
+        faculty.addActionListener(e -> { hallFaculty = selected(faculty); render.run(); });
         body(t().card(wrap(9, 9, field("Date", date), field("Start (HH:mm)", start), field("End (HH:mm)", end),
                         field("Attendance", seats)), wrap(9, 9, field("Search", term), field("Building", building),
                         field("Faculty", faculty), field("Working equipment", facility)), row(search, clear)));
