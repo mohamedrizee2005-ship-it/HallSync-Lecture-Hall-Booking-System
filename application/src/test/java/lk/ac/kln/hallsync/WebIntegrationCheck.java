@@ -96,12 +96,8 @@ public final class WebIntegrationCheck {
         applicationPassword=System.getenv("HALLSYNC_APPLICATION_TEST_PASSWORD");
         try(WebServer server=new WebServer(Path.of(args[0]),0)) {
             server.start();base=server.address();Browser admin=new Browser();
-            var html=admin.raw("/");check("Browser entry point is served",html.statusCode()==200&&html.body().contains("HallSync"));
-            check("Static content has CSP and nosniff",html.headers().firstValue("Content-Security-Policy").orElse("").contains("frame-ancestors 'none'")&&html.headers().firstValue("X-Content-Type-Options").orElse("").equals("nosniff"));
-            check("Frontend JavaScript is bundled locally",admin.raw("/app.js").body().contains("function renderWizard"));
-            check("Styles are bundled locally",admin.raw("/app.css").statusCode()==200);
-            check("Real campus photography is bundled locally",admin.raw("/assets/kelaniya-science.jpg").statusCode()==200);
-            check("Early theme script is bundled locally",admin.raw("/theme.js").statusCode()==200);
+            check("Legacy desktop test transport exposes no frontend assets",
+                    admin.raw("/").statusCode()==404 && admin.raw("/app.js").statusCode()==404);
             var campus=admin.get("/api/campus",200).getAsJsonObject();check("Public campus catalogue contains seven faculty references",campus.getAsJsonArray("faculties").size()==7);
             check("Published capacities carry an official university source",campus.getAsJsonArray("venues").asList().stream().allMatch(v->v.getAsJsonObject().get("capacity").isJsonNull()||v.getAsJsonObject().get("source").getAsString().equals("https://cbs.kln.ac.lk/classrooms")));
             check("Private settings cannot be downloaded",admin.raw("/db.local.properties").statusCode()==404);

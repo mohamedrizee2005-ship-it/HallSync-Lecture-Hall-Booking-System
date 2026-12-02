@@ -3,7 +3,7 @@
   "configurations": [
     {
       "type": "java",
-      "name": "HallSync: Browser application",
+      "name": "HallSync: Desktop application",
       "request": "launch",
       "mainClass": "lk.ac.kln.hallsync.HallSyncApp",
       "cwd": "${workspaceFolder}/application",

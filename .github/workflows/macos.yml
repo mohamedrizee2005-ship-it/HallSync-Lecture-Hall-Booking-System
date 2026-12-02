@@ -1,0 +1,42 @@
+name: Check HallSync macOS launcher
+on:
+  push:
+    branches: [main, feature/java-swing]
+    paths:
+      - 'application/**'
+      - 'run_hallsync.command'
+      - '.github/workflows/macos.yml'
+permissions:
+  contents: read
+jobs:
+  launcher:
+    runs-on: macos-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: application/pom.xml
+      - name: Build and launch the Swing desktop
+        run: |
+          test_dir="$RUNNER_TEMP/HallSync smoke project"
+          mkdir -p "$test_dir"
+          cp -R application run_hallsync.command "$test_dir/"
+          cd "$test_dir"
+          sh run_hallsync.command > "$RUNNER_TEMP/hallsync-start.log" 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true; cat "$RUNNER_TEMP/hallsync-start.log"' EXIT
+          for attempt in $(seq 110); do
+            if grep -q 'HallSync desktop ready' "$RUNNER_TEMP/hallsync-start.log"; then
+              test ! -f application/db.local.properties
+              exit
+            fi
+            kill -0 "$app_pid"
+            sleep 2
+          done
+          exit 1

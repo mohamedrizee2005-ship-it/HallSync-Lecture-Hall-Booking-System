@@ -9,7 +9,7 @@
     <name>HallSync</name>
     <description>Lecture hall booking management system</description>
     <properties>
-        <maven.compiler.release>17</maven.compiler.release>
+        <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <exec.mainClass>lk.ac.kln.hallsync.HallSyncApp</exec.mainClass>
     </properties>

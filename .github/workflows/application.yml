@@ -1,21 +1,15 @@
-name: Check HallSync Java application
+name: Check HallSync Swing and MySQL
 on:
   push:
-    branches: [main, feature/premium-web]
-    paths:
-      - 'application/**'
-      - 'database/*.sql'
-      - 'database/tests/run_checks.py'
-      - '.github/workflows/application.yml'
-      - '.vscode/**'
-      - 'run_hallsync.cmd'
+    branches: [main, feature/java-swing]
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 jobs:
-  connection:
-    name: Java ${{ matrix.java }} application checks
+  integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 13
     strategy:
       fail-fast: false
       matrix:
@@ -36,32 +30,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Prepare licensed campus photographs
-        run: python3 application/tools/prepare_campus_photos.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
           cache-dependency-path: application/pom.xml
-      - name: Build the Java classes
+      - name: Build executable JAR
         run: mvn -B -ntp -f application/pom.xml clean package
-      - name: Install database test helpers
-        run: |
-          python3 -m venv .venv
-          .venv/bin/pip install PyMySQL==1.1.1 argon2-cffi==25.1.0 playwright==1.65.1
-          .venv/bin/python -m playwright install --with-deps chromium
-      - name: Test JDBC, HTTP security, workflows and browser UI
+      - name: Install virtual display
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Check Swing, JDBC and database workflows
         env:
-          HALLSYNC_TEST_HOST: 127.0.0.1
-          HALLSYNC_TEST_USER: root
-          HALLSYNC_TEST_PASSWORD: ''
-        run: .venv/bin/python application/tests/connection_smoke.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: application-validation-java-${{ matrix.java }}
-          path: |
-            application/target/*validation.json
-            application/target/web-*.png
-            application/src/main/resources/web/assets/kelaniya-*.jpg
+          HALLSYNC_RUN_INTEGRATION_TESTS: '1'
+          HALLSYNC_TEST_DOCKER: 'true'
+        run: xvfb-run -a -s '-screen 0 1440x1000x24' java -cp application/target/test-classes:application/target/hallsync.jar lk.ac.kln.hallsync.DatabaseIntegration

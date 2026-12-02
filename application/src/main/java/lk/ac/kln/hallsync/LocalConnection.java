@@ -1,17 +1,16 @@
-package lk.ac.kln.hallsync.web;
+package lk.ac.kln.hallsync;
 
-import lk.ac.kln.hallsync.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Connection state shared by requests; existing local files are never overwritten. */
-public final class ServerState {
+/** Local database connection settings; existing local files are never overwritten. */
+public final class LocalConnection {
     private final Path file;
     private volatile DatabaseConfig config;
     private volatile ApplicationServices app;
     private volatile String problem;
     private volatile boolean lecturerRegistrationEnabled;
-    public ServerState(Path file) {
+    public LocalConnection(Path file) {
         this.file=file;
         if(Files.exists(file)) {
             try { DatabaseConfig loaded=DatabaseConfig.load(file);verify(loaded);config=loaded;app=new ApplicationServices(new DatabaseConnectionFactory(loaded));checkLecturerUpgrade(); }
@@ -23,10 +22,10 @@ public final class ServerState {
     public boolean ready() { return app!=null; }
     public boolean hasFile() { return Files.exists(file); }
     public String problem() { return problem; }
-    public ApplicationServices app() { if(app==null)throw new HttpError(503,"Connect your database to continue.");return app; }
-    public DatabaseConfig configuration() { if(config==null)throw new HttpError(503,"Connect your database first.");return config; }
+    public ApplicationServices app() { if(app==null)throw new IllegalStateException("Connect your database to continue.");return app; }
+    public DatabaseConfig configuration() { if(config==null)throw new IllegalStateException("Connect your database first.");return config; }
     public synchronized void connect(String url,String user,char[] password) throws Exception {
-        if(hasFile()||ready())throw new HttpError(409,"Saved settings already exist. Reuse them or move the local settings file before reconnecting.");
+        if(hasFile()||ready())throw new IllegalStateException("Saved settings already exist. Reuse them or move the local settings file before reconnecting.");
         if("root".equalsIgnoreCase(user.strip()))throw new IllegalArgumentException("Use the hallsync_app connection account, not the database administrator.");
         DatabaseConfig candidate=DatabaseConfig.fromValues(url,user,password);verify(candidate);candidate.saveNew(file);
         config=candidate;app=new ApplicationServices(new DatabaseConnectionFactory(candidate));checkLecturerUpgrade();problem=null;

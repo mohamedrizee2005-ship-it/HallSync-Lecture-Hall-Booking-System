@@ -55,7 +55,7 @@ public final class DepartmentIntegrationCheck {
         AuthenticatedUser admin = authentication.signIn("ci_admin", password).orElseThrow();
         AuthenticatedUser student = authentication.signIn("ci_student", password).orElseThrow();
         AuthenticatedUser lecturer = authentication.signIn("ci_lecturer", password).orElseThrow();
-        check("Active administrator signs in using a Python-generated Argon2id hash", admin.isAdministrator());
+        check("Active administrator signs in using a Argon2id fixture hash", admin.isAdministrator());
         check("Student identity retains its real role", "Student".equals(student.getRole()));
         check("Lecturer identity retains its real role", "Lecturer".equals(lecturer.getRole()));
         check("Incorrect application password is rejected",
