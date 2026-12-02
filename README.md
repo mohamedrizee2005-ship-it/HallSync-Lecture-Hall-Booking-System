@@ -1,8 +1,8 @@
 # HallSync · University of Kelaniya
 
-Lecture hall booking and campus space management with a **Java OOP backend, HTML/CSS/JavaScript interface and MySQL 8.0.46**.
+Lecture hall booking and campus space management with a **JavaFX desktop interface, Java OOP services, JDBC and MySQL 8.0.46**.
 
-![HallSync university sign-in](.github/assets/hallsync-dark.webp)
+HallSync opens in a JavaFX desktop window. This edition uses the existing MySQL schema, account data and booking rules. The original browser edition is available on the [main branch](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/tree/main).
 
 ## Start or update
 
@@ -18,7 +18,7 @@ Choose the guide you need:
 
 These steps are for Windows 10/11. You need a **Java JDK**, **Apache Maven**, **MySQL Server 8.0.46** and **MySQL Workbench**. Install the tools once on each laptop. If a tool is already installed and works, keep it and continue with the next step.
 
-HallSync runs a Java backend and opens its interface in your browser. Maven downloads its Java libraries automatically. Node.js, Python, XAMPP and a separate web server are not required to run it. VS Code is optional for editing the code.
+Maven downloads JavaFX for your operating system on the first build. Use JDK 21 or later, Maven 3, and a local MySQL Server compatible with the provided setup. You can run HallSync from the launcher or open its Maven project in VS Code or NetBeans.
 
 ### Step 1: Install Java JDK
 
@@ -32,7 +32,7 @@ java -version
 javac -version
 ```
 
-Both should show a version number. The project requires JDK 17 or later; Java 21 and 26 are checked in CI. If your existing JDK 26 works, you can use it.
+Both should show a version number. The project requires JDK 21 or later; Java 21 and 26 are checked in CI. If your existing JDK 26 works, you can use it.
 
 ### Step 2: Install Apache Maven
 
@@ -64,7 +64,7 @@ If you already use MySQL and Workbench successfully, keep that installation and 
 ### Step 4: Download and extract HallSync
 
 1. Open the [HallSync repository](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System).
-2. Click **Code → Download ZIP**, or use [Download the latest ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip).
+2. Click **Code → Download ZIP**, or use [Download the latest ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/feature/javafx-desktop.zip).
 3. Right-click the downloaded ZIP → **Extract All**. Choose a folder on your laptop and finish extracting.
 4. Open the extracted folder until you can see **`run_hallsync.cmd`**, **`application`** and **`database`** together. This is the project root. Run HallSync from here, rather than from inside the ZIP.
 
@@ -84,7 +84,7 @@ This single file creates the tables, rules, procedures, reference data and appli
 ### Step 6: Run HallSync and save its database connection
 
 1. In the extracted project root, double-click **`run_hallsync.cmd`**.
-2. Keep internet access available while Maven builds the application and downloads any required libraries. Wait for the browser to open, and keep the console window open while using HallSync.
+2. Keep internet access available while Maven builds the application and downloads any required libraries. Wait for the HallSync desktop window to open, and keep the console window open while using HallSync.
 3. On the connection page, enter:
 
 | Connection field | What to enter |
@@ -99,7 +99,7 @@ Use the MySQL host and port from Step 3 if you chose different ones. The connect
 
 **Keep `db.local.properties` private and keep a backup.** It saves your connection settings for later runs and updates. It is not included in the GitHub ZIP and must never be uploaded to GitHub.
 
-If the browser does not open, use the exact address printed in the console. It is normally `http://127.0.0.1:8080`; HallSync selects a free port if that one is busy. If double-clicking fails, open Command Prompt in the extracted project root and run:
+If the desktop window does not open, open Command Prompt in the extracted project root and run this command. Read the first build or startup error in the console.
 
 ```cmd
 run_hallsync.cmd --console
@@ -128,6 +128,13 @@ See [Three roles](#three-roles) and [Request a hall as a lecturer](#request-a-ha
 
 For later daily use, keep MySQL running, open **`run_hallsync.cmd`** and sign in. Your saved connection settings are reused.
 
+## Run on macOS
+
+1. Install JDK 21 or later and Maven. Choose the JDK for your Mac's processor, Apple Silicon (AArch64) or Intel (x64). Check `java -version`, `javac -version` and `mvn -version` in Terminal.
+2. Install and start MySQL Server, then run `database/HallSync_Setup.sql` in Workbench on a fresh installation.
+3. In Terminal, open the extracted HallSync folder and run `sh run_hallsync.command`. The launcher builds a JAR with the JavaFX libraries for the current Mac.
+4. Use the same connection and account setup instructions above. If your existing HallSync installation already has working settings, copy its private `application/db.local.properties` into the new folder's `application` directory.
+
 ## Update an existing installation
 
 Use this section when HallSync already works on your laptop and a newer version is available in GitHub. Reuse your installed tools, MySQL database and HallSync sign-in account.
@@ -136,7 +143,7 @@ Use this section when HallSync already works on your laptop and a newer version 
 
 1. **Stop the old HallSync application.** Close its console window, or press **Ctrl + C** in that window. Keep MySQL Server running.
 2. **Save your private settings.** Copy **`application/db.local.properties`** out of the old project folder to a safe private location before replacing or deleting that folder.
-3. **Download the new version.** Use **Code → Download ZIP** or [Download the latest ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip). Extract it into a **new folder**.
+3. **Download the new version.** Use **Code → Download ZIP** or [Download the latest ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/feature/javafx-desktop.zip). Extract it into a **new folder**.
 4. **Copy the one settings file.** Paste your saved **`db.local.properties`** into the new version's **`application`** folder. Keep that exact filename.
 5. **Check whether the database setup changed.** For a Java/interface-only update, continue to Step 6. If `database/HallSync_Setup.sql` changed, follow [When an update changes the database](#when-an-update-changes-the-database) first. The GitHub commit's changed-file list shows which files changed.
 6. **Start the new version.** Double-click the new folder's **`run_hallsync.cmd`**. It rebuilds the application from the updated code automatically; let the build finish.
@@ -202,7 +209,7 @@ This changes only the database connection password. Your HallSync sign-in passwo
 | The build cannot download libraries | Check your internet connection and run the launcher again. |
 | Saved database settings cannot connect | Start the MySQL Server service and restart HallSync. Check that the saved host, port and connection password match that MySQL Server. If the settings changed, move the private settings file aside and reconnect through the form. |
 | The database username or password is not accepted | Use `hallsync_app` and its generated connection password on the connection page. Check the password table above; use the reset steps only if that connection password is lost. |
-| The browser does not open | Open the exact local address printed in the console. Keep the console open while you use the application. |
+| The desktop window does not open | Run `run_hallsync.cmd --console` from the extracted project folder. Check that both `java -version` and `mvn -version` report the intended JDK. |
 
 Never upload passwords, `db.local.properties` or private database backups to GitHub.
 
@@ -255,11 +262,11 @@ Source URLs and reference dates are included in `application/src/main/resources/
 
 ## Reports and operation
 
-**Reports** includes inclusive date-range filtering (up to 367 days), booking status distribution, scheduled hall hours, detailed tables and CSV download. **Print / PDF** opens the browser print dialog; choose **Save as PDF**. Equipment inventory is current and is explicitly labelled independently of the booking date filter. Scheduled hours measure reservation duration, not actual room occupancy.
+**Reports** includes inclusive date-range filtering (up to 367 days), booking status distribution, scheduled hall hours, detailed tables and CSV download. **Print / PDF** opens the system print dialog. Choose your OS PDF printer if it is available. Equipment inventory is current and is explicitly labelled independently of the booking date filter. Scheduled hours measure reservation duration, not actual room occupancy.
 
 The main discovery/overview/approval screens refresh every minute while visible and idle. Submission and approval always validate against the current database. A manual Refresh action is available. Automatic report delivery, recurring bookings, automatic timetable generation, enrollment tracking and assignment management are excluded to keep this a focused booking system. Reports are exported on demand; no email is sent automatically.
 
-Local operation is the default: Java binds to loopback, and browsers never connect directly to MySQL. The backend login uses a limited database role and TLS. Browser mutations require same-origin JSON and a CSRF token; sessions use HttpOnly/SameSite cookies, and authentication attempts are rate limited. The application is a university project suitable for local demonstrations; a real university launch still requires approved identity integration, a confirmed inventory/timetable, HTTPS hosting, operational backups and an institution-led security review.
+The desktop UI calls the existing Java application services through a background worker. It checks the signed-in account against the current database before loading data or making changes. The limited JDBC login still uses TLS and the original database grants. Browser and phone access belong to the original browser edition.
 
 ## Code layout and verification
 
@@ -270,14 +277,14 @@ Local operation is the default: Java binds to loopback, and browsers never conne
 | `application/src/main/java/lk/ac/kln/hallsync/auth` | Password hashing, authentication and privileged initialization |
 | `application/src/main/java/lk/ac/kln/hallsync/service` | Role rules, validation, booking, reports, calendar and room-report operations |
 | `application/src/main/java/lk/ac/kln/hallsync/repository` | Repository interfaces and JDBC implementations with bound parameters |
-| `application/src/main/java/lk/ac/kln/hallsync/web` | HTTP adapters, sessions, static assets and campus reference import |
-| `application/src/main/resources/web` | Responsive UI, light/dark themes and locally bundled assets |
-| `application/src/test` and `application/tests` | Java/JDBC/API and real-browser checks on disposable schemas |
+| `application/src/main/java/lk/ac/kln/hallsync/desktop` | JavaFX windows, forms, charts, themes and workflow screens |
+| `application/src/main/resources/images` | Licensed University of Kelaniya campus photographs |
+| `application/src/test` and `application/tests` | Java/JDBC/API regression checks and JavaFX scene checks on disposable schemas |
 | `database/tests` | Constraints, privilege boundaries, transactions and concurrent approval checks |
 
 MySQL is the supported database. Existing normalized names are retained: `USER_ACCOUNT`, `DEPARTMENT`, `BUILDING`, `LECTURE_HALL`, `FACILITY`, `HALL_FACILITY`, `COURSE_UNIT`, `STUDENT_GROUP`, `BOOKING`, `BOOKING_GROUP`, `HALL_BLOCK`, `ACCOUNT_APPLICATION` and `ROOM_ISSUE`. The older lecturer application table is renamed safely during upgrade. A shared booking/timetable model avoids storing the same reservation in two conflicting `bookings` and `schedules` tables. The database has 13 tables, 80 columns, 19 foreign keys, 35 CHECK constraints, four reporting views and 37 procedures.
 
-VS Code: open the extracted root and select **HallSync: Browser application**. NetBeans: open the `application` Maven project. To build and run manually:
+VS Code: open the extracted root and select **HallSync: Desktop application**. NetBeans: open the `application` Maven project. To build and run manually:
 
 ```cmd
 cd application
@@ -285,10 +292,6 @@ mvn clean package
 java -jar target/hallsync.jar
 ```
 
-GitHub Actions checks Java 21/26 with MySQL 8.0.46, including fresh/repeated setup, upgrading the older account table, data/password preservation, three-role registration and booking flows, unauthorized requests, session role changes, calendar/CSV export, room reports, hall retirement, mobile layout, long identities and competing approvals. Tests use isolated generated schema names and synthetic accounts, never a laptop's `hallsync_db`.
+The JavaFX migration keeps the Java service and JDBC regression checks. The legacy HTTP adapter is compiled only as a test fixture, alongside desktop workflow checks. The packaged application runs JavaFX directly. Maven's standard build compiles these checks; the MySQL test runner executes them against disposable schemas.
 
-## Release validation
-
-HallSync 3.0 passed 128 database checks and 305 application checks on each of Java 21 and Java 26 against MySQL 8.0.46. The latter include 119 API checks and 46 real-browser checks. A separate Windows job builds and launches the extracted project from a path with spaces and checks the fresh connection page. Normal-install checks confirm 14 published-capacity active halls with no demo users, invented bookings or assumed equipment quantities.
-
-[View the report interface](.github/assets/hallsync-reports.webp). Interface previews use isolated test data.
+JavaFX controls and system printing adapt to the desktop platform. The migration preserves the campus photography, palette, sign-in split layout, navigation and workflows using native controls.

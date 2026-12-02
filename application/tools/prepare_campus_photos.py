@@ -3,7 +3,7 @@ import json,urllib.request,urllib.error,time
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 data=json.loads((root/'src/main/resources/campus.json').read_text(encoding='utf-8'))
-assets=root/'src/main/resources/web/assets'
+assets=root/'src/main/resources/images'
 for photo in data['photos']:
     target=assets/photo['file']
     if target.exists():

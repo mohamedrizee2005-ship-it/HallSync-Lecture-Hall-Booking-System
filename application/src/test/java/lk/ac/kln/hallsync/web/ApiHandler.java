@@ -1,5 +1,7 @@
 package lk.ac.kln.hallsync.web;
 
+import lk.ac.kln.hallsync.LocalConnection;
+import lk.ac.kln.hallsync.CampusDirectory;
 import com.google.gson.*;
 import com.sun.net.httpserver.*;
 import lk.ac.kln.hallsync.auth.*;
@@ -15,13 +17,13 @@ import java.util.*;
 
 /** Same-origin HTTP adapter. All actors come from server-side verified sessions. */
 public final class ApiHandler implements HttpHandler {
-    private final ServerState state;
+    private final LocalConnection state;
     private final BrowserSessions sessions;
     private final String origin;
     private final String publicOrigin;
     private final Set<String> allowedHosts;
-    public ApiHandler(ServerState state,BrowserSessions sessions,String origin) { this(state,sessions,origin,null); }
-    public ApiHandler(ServerState state,BrowserSessions sessions,String localOrigin,String publicOrigin) {
+    public ApiHandler(LocalConnection state,BrowserSessions sessions,String origin) { this(state,sessions,origin,null); }
+    public ApiHandler(LocalConnection state,BrowserSessions sessions,String localOrigin,String publicOrigin) {
         this.state=state;this.sessions=sessions;this.publicOrigin=PublicOrigin.validate(publicOrigin);this.origin=this.publicOrigin==null?localOrigin:this.publicOrigin;
         this.allowedHosts=new HashSet<>();allowedHosts.add(java.net.URI.create(localOrigin).getRawAuthority());if(this.publicOrigin!=null)allowedHosts.add(java.net.URI.create(this.publicOrigin).getRawAuthority());
     }

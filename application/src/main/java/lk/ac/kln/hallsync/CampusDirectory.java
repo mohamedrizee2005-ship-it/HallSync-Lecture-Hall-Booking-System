@@ -1,7 +1,6 @@
-package lk.ac.kln.hallsync.web;
+package lk.ac.kln.hallsync;
 
 import com.google.gson.*;
-import lk.ac.kln.hallsync.ApplicationServices;
 import lk.ac.kln.hallsync.auth.AuthenticatedUser;
 import lk.ac.kln.hallsync.service.AccessRules;
 import java.io.*;
