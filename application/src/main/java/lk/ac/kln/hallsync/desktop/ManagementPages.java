@@ -20,6 +20,8 @@ final class ManagementPages {
     private final DesktopApplication app;
     private String catalogTab = "Departments", careTab = "Hall equipment";
     private String applicationFilter = "Pending";
+    private String applicationSearch = "", peopleSearch = "";
+    private Integer peopleDepartment;
     private ReportKind reportKind = ReportKind.BookingDetails;
     private java.time.LocalDate reportFrom = today().minusDays(30), reportTo = today().plusDays(30);
 
@@ -31,14 +33,15 @@ final class ManagementPages {
     void applications() {
         w.title("ADMINISTRATION", "Account approvals", "Review student and lecturer registrations before granting access.");
         var status = choice(List.of("Pending", "Approved", "Rejected", "All statuses"), applicationFilter);
-        var query = text("");
+        var query = text(applicationSearch);
         query.setToolTipText("Name, email, username or staff ID");
         var output = column(10);
         w.body(row(field("Status", status), field("Search", query)));
         w.body(output);
         var source = new java.util.concurrent.atomic.AtomicReference<List<AccountApplication>>(List.of());
         Runnable render = () -> {
-            String term = query.getText().strip().toLowerCase(Locale.ROOT);
+            applicationSearch = query.getText();
+            String term = applicationSearch.strip().toLowerCase(Locale.ROOT);
             var data = source.get().stream().filter(a -> contains(term, a.fullName(), a.email(), a.username(), a.staffId(), a.department())).toList();
             var table = w.table(data, List.of("Applicant", "Username", "Department", "Role", "Submitted", "Status"),
                     a -> cells(a.fullName(), a.username(), a.department(), a.role(), a.submittedAt(), a.status()));
@@ -76,7 +79,7 @@ final class ManagementPages {
 
     private void reviewApplication(AccountApplication a, String decision) {
         boolean approve = decision.equals("Approved");
-        var verified = new JCheckBox("I independently verified the applicant’s university identity.");
+        var verified = w.t().checkBox("I independently verified the applicant’s university identity.");
         var note = area("");
         var fields = column(9, w.t().paragraph(a.fullName() + "  ·  " + a.role()));
         if (approve) append(fields, verified);
@@ -101,6 +104,7 @@ final class ManagementPages {
         var group = new ButtonGroup();
         for (String name : List.of("Departments", "Buildings", "Lecture halls", "Course units", "Student groups", "Equipment types")) {
             var tab = new JToggleButton(name);
+            w.t().compactButton(tab);
             group.add(tab);
             tab.setSelected(name.equals(catalogTab));
             tab.addActionListener(event -> {
@@ -275,14 +279,15 @@ final class ManagementPages {
     void people() {
         w.title("CAMPUS ACCOUNTS", "People.", "Provision accounts and manage access.",
                 w.button("Provision account", true, this::provision));
-        var filter = lookup(w.catalog().departments(), null, true);
-        var query = text("");
+        var filter = lookup(w.catalog().departments(), peopleDepartment, true);
+        var query = text(peopleSearch);
         w.body(row(field("Department", filter), field("Search accounts", query)));
         var output = column(9);
         w.body(output);
         var source = new java.util.concurrent.atomic.AtomicReference<List<AccountSummary>>(List.of());
         Runnable render = () -> {
-            String input = query.getText().strip().toLowerCase(Locale.ROOT);
+            peopleSearch = query.getText();
+            String input = peopleSearch.strip().toLowerCase(Locale.ROOT);
             var table = w.table(source.get().stream().filter(a -> contains(input, a.fullName(), a.username(), a.email())).toList(),
                     List.of("Name", "Username", "Department", "Email", "Role", "Status"),
                     a -> cells(a.fullName(), a.username(), a.department(), a.email(), a.role(), a.active() ? "Active" : "Inactive"));
@@ -291,6 +296,7 @@ final class ManagementPages {
         onText(query, () -> render.run());
         Runnable refresh = () -> {
             Integer department = optional(filter);
+            peopleDepartment = department;
             app.task(app.authenticated(() -> app.services().accounts.list(app.user(), department)), records -> {
                 source.set(records);
                 render.run();
@@ -326,7 +332,7 @@ final class ManagementPages {
 
     private void managePerson(AccountSummary account) {
         var role = choice(List.of("Student", "Lecturer", "AdminStaff"), account.role());
-        var active = new JCheckBox("Account is active");
+        var active = w.t().checkBox("Account is active");
         active.setSelected(account.active());
         app.edit("Manage account access", column(9, w.t().paragraph(account.fullName()), field("Role", role), active),
                 "Save access", () -> {
@@ -524,6 +530,9 @@ final class ManagementPages {
         var bars = new ReportChart(w.t(), "Scheduled usage (hours)", hours.entrySet().stream()
                 .sorted(Map.Entry.<String, Double>comparingByValue().reversed()).limit(8)
                 .map(e -> new ReportChart.Point(e.getKey(), e.getValue())).toList(), false);
+        int chartHeight = Math.max(pie.getPreferredSize().height, bars.getPreferredSize().height);
+        pie.setPreferredSize(new Dimension(pie.getPreferredSize().width, chartHeight));
+        bars.setPreferredSize(new Dimension(bars.getPreferredSize().width, chartHeight));
         var report = records.report();
         var table = w.table(report.rows(), report.columns(), Function.identity());
         table.wideColumns();

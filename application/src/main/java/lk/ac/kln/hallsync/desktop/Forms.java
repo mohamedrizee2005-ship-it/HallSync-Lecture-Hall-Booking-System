@@ -110,16 +110,32 @@ final class Forms {
     static JPanel field(String name, JComponent input) {
         var label = new JLabel(name);
         label.setFont(label.getFont().deriveFont(Font.BOLD, 12f));
-        label.setLabelFor(input);
+        label.setLabelFor(input instanceof DateField date ? date.editor() : input);
         input.getAccessibleContext().setAccessibleName(name);
         if (input instanceof JTextField entry) styleEntry(entry);
-        return column(4, label, input instanceof JTextArea ? new JScrollPane(input) : input);
+        if (input instanceof JTextArea area) {
+            var scroll = new JScrollPane(area);
+            scroll.setBorder(BorderFactory.createLineBorder(Theme.color(Theme.current().line)));
+            Theme.current().styleScroll(scroll);
+            return column(5, label, scroll);
+        }
+        return column(5, label, input);
     }
     private static void styleEntry(JTextField entry) {
         pad(entry, 8, 11, 8, 11);
         entry.setCaretColor(UIManager.getColor("TextField.foreground"));
         entry.setSelectionColor(UIManager.getColor("List.selectionBackground"));
         entry.setSelectedTextColor(UIManager.getColor("List.selectionForeground"));
+        if (entry.getClientProperty("hallsync.focusGlow") != null) return;
+        entry.putClientProperty("hallsync.focusGlow", 0.0);
+        var focus = new Motion(entry, value -> { entry.putClientProperty("hallsync.focusGlow", value); entry.repaint(); });
+        entry.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override public void focusGained(java.awt.event.FocusEvent e) { push(1); }
+            @Override public void focusLost(java.awt.event.FocusEvent e) { push(0); }
+            private void push(double value) {
+                focus.play((Double) entry.getClientProperty("hallsync.focusGlow"), value, Motion.CONTROL);
+            }
+        });
     }
     static JTextField text(String value) { return new JTextField(value == null ? "" : value, 13); }
     static JTextArea area(String value) {
@@ -130,6 +146,7 @@ final class Forms {
     }
     static JPanel password(String label, JPasswordField secret) {
         var reveal = new JToggleButton("Show");
+        Theme.current().compactButton(reveal);
         styleEntry(secret);
         char mask = secret.getEchoChar();
         reveal.getAccessibleContext().setAccessibleName("Show " + label);
@@ -143,6 +160,7 @@ final class Forms {
         line.add(secret);
         line.add(reveal, BorderLayout.LINE_END);
         var caption = new JLabel(label);
+        caption.setFont(caption.getFont().deriveFont(Font.BOLD, 12f));
         caption.setLabelFor(secret);
         secret.getAccessibleContext().setAccessibleName(label);
         return column(4, caption, line);
@@ -156,6 +174,7 @@ final class Forms {
         box.setUI(new ThemedComboBoxUI());
         box.setBorder(BorderFactory.createEmptyBorder(2, 5, 2, 5));
         var cell = new JLabel();
+        cell.putClientProperty("html.disable", true);
         cell.setUI(new BasicLabelUI());
         cell.setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 7));
         Color field = UIManager.getColor("ComboBox.background");
@@ -222,6 +241,8 @@ final class Forms {
             editor.getAccessibleContext().setAccessibleName("Date, year month day");
             add(editor);
             var choose = new JButton("Calendar");
+            Theme.current().compactButton(choose);
+            choose.setIcon(Theme.icon("Schedule", Theme.current().accent));
             choose.addActionListener(e -> showCalendar(choose));
             add(choose, BorderLayout.LINE_END);
             setValue(initial);
@@ -242,26 +263,64 @@ final class Forms {
             popup.show(anchor, 0, anchor.getHeight());
         }
         private void drawMonth(JPopupMenu popup, YearMonth month) {
+            var theme = Theme.current();
             var previous = new JButton("‹");
             var next = new JButton("›");
+            theme.compactButton(previous);
+            theme.compactButton(next);
             previous.setToolTipText("Previous month");
             next.setToolTipText("Next month");
+            previous.getAccessibleContext().setAccessibleName("Previous month");
+            next.getAccessibleContext().setAccessibleName("Next month");
             previous.addActionListener(e -> drawMonth(popup, month.minusMonths(1)));
             next.addActionListener(e -> drawMonth(popup, month.plusMonths(1)));
             var grid = new JPanel(new GridLayout(0, 7, 2, 2));
-            for (String day : List.of("M", "T", "W", "T", "F", "S", "S")) grid.add(new JLabel(day, SwingConstants.CENTER));
+            grid.setOpaque(false);
+            for (String day : List.of("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")) {
+                var weekday = theme.label(day, 11, theme.muted, true);
+                weekday.setHorizontalAlignment(SwingConstants.CENTER);
+                grid.add(weekday);
+            }
             for (int i = 1; i < month.atDay(1).getDayOfWeek().getValue(); i++) grid.add(new JLabel());
+            JButton focus = null;
             for (int day = 1; day <= month.lengthOfMonth(); day++) {
-                var value = month.atDay(day);
+                var date = month.atDay(day);
+                boolean chosen = FORMAT.format(date).equals(editor.getText().strip());
                 var cell = new JButton(Integer.toString(day));
-                cell.setMargin(new Insets(2, 3, 2, 3));
-                cell.getAccessibleContext().setAccessibleName(value.toString());
-                cell.addActionListener(e -> { setValue(value); popup.setVisible(false); editor.postActionEvent(); });
+                theme.compactButton(cell);
+                cell.setSelected(chosen);
+                pad(cell, 5, 6, 5, 6);
+                cell.setToolTipText(date.equals(Workspace.today()) ? "Today · " + date : date.toString());
+                cell.getAccessibleContext().setAccessibleName(date.toString());
+                cell.addActionListener(e -> {
+                    setValue(date);
+                    popup.setVisible(false);
+                    editor.requestFocusInWindow();
+                    editor.postActionEvent();
+                });
+                if (focus == null || chosen) focus = cell;
                 grid.add(cell);
             }
             popup.removeAll();
-            popup.add(column(6, row(previous, new JLabel(month.format(DateTimeFormatter.ofPattern("MMMM uuuu"))), next), grid));
+            var monthName = theme.label(month.format(DateTimeFormatter.ofPattern("MMMM uuuu", java.util.Locale.ENGLISH)),
+                    14, theme.ink, true);
+            monthName.setHorizontalAlignment(SwingConstants.CENTER);
+            var heading = new JPanel(new BorderLayout(8, 0));
+            heading.setOpaque(false);
+            heading.add(previous, BorderLayout.WEST);
+            heading.add(monthName);
+            heading.add(next, BorderLayout.EAST);
+            var calendar = column(8, heading, grid);
+            calendar.setOpaque(true);
+            calendar.setBackground(Theme.color(theme.surface));
+            pad(calendar, 10);
+            var content = new Transition(calendar, Theme.color(theme.surface));
+            popup.setBorder(BorderFactory.createLineBorder(Theme.color(theme.line)));
+            popup.add(content);
             popup.pack();
+            content.play();
+            var selectedDay = focus;
+            if (selectedDay != null) SwingUtilities.invokeLater(selectedDay::requestFocusInWindow);
         }
     }
 }

@@ -62,7 +62,7 @@ final class RecoveryPages {
         var target = text("");
         var operator = text("root");
         var secret = new JPasswordField(13);
-        var verified = new JCheckBox("I verified the identity of this account holder.");
+        var verified = theme.checkBox("I verified the identity of this account holder.");
         verified.setOpaque(false);
         var issue = theme.button("Generate code", true, () -> {
             if (!verified.isSelected()) {

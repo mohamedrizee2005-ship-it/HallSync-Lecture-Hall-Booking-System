@@ -36,6 +36,7 @@ public final class DesktopIntegrationCheck {
             await(() -> button("Test & connect").isPresent());
             check(!Files.exists(fresh), "Native first-start form leaves private settings untouched");
             capture("connection");
+            captureThemes("database-connection", () -> enabled("Test & connect"));
             click("Can’t find the generated password?");
             check(fx(() -> controls(JTextArea.class).stream().anyMatch(t -> !t.isEditable() && t.getText().startsWith("ALTER USER 'hallsync_app'"))),
                     "First-run password recovery shows the Workbench command");
@@ -57,14 +58,20 @@ public final class DesktopIntegrationCheck {
             open(config);
             await(() -> enabled("Sign in to HallSync"));
             capture("signin");
+            captureThemes("sign-in", () -> enabled("Sign in to HallSync"));
             register(false);
             register(true);
             login("ci_admin");
             capture("overview");
+            checkMotion();
+            checkWindowWidths();
+            captureThemes("administrator", () -> enabled("View schedule"));
             for (String name : List.of("Booking approvals", "Account approvals", "Campus manager", "Hall care", "People", "Reports")) {
                 click(name);
                 await(() -> enabled(name) && controls(JTable.class).stream().anyMatch(Component::isShowing));
                 check(true, "Swing administrator opens " + name);
+                captureThemes(name.toLowerCase(Locale.ROOT).replace(' ', '-'),
+                        () -> enabled(name) && controls(JTable.class).stream().anyMatch(Component::isShowing));
                 if (name.equals("Account approvals")) {
                     reviewApplicant("swing_student", true);
                     reviewApplicant("swing_lecturer", false);
@@ -88,12 +95,15 @@ public final class DesktopIntegrationCheck {
                     check(true, "The Swing building form writes through the catalogue service.");
                     capture("catalogue");
                 }
+                if (name.equals("People")) checkAccountViewState();
             }
             capture("reports");
+            checkCharts();
             exportThroughChooser("Export CSV", ".csv", "\uFEFF");
             click("Kelaniya campus");
             await(() -> controls(JButton.class).stream().anyMatch(h -> h.getText().equals("Campus map")));
             check(true, "Campus reference directory opens");
+            captureThemes("kelaniya-campus", () -> enabled("Campus map"));
             String before = fx(() -> enabled("Light mode") ? "Light mode" : "Dark mode");
             String after = before.equals("Light mode") ? "Dark mode" : "Light mode";
             click(before);
@@ -104,15 +114,18 @@ public final class DesktopIntegrationCheck {
             click("Sign out");
             login("swing_student");
             capture("student-overview");
+            captureThemes("student", () -> enabled("View schedule"));
             check(fx(() -> button("My bookings").isEmpty() && button("Account approvals").isEmpty()), "Student navigation excludes requester and administration actions");
             click("Room reports");
             await(() -> enabled("Report a room issue"));
+            captureThemes("room-reports", () -> enabled("Report a room issue"));
             click("Find a hall");
             await(() -> enabled("Check availability"));
             click("Check availability");
             await(() -> controls(JLabel.class).stream().anyMatch(l -> Objects.toString(l.getText(), "").contains(" available hall")));
             check(fx(() -> button("View space").isPresent() && button("Book this space").isEmpty()), "Checked halls are visible and students have no booking shortcut");
             capture("spaces");
+            captureThemes("hall-discovery", () -> enabled("Check availability"));
             fx(() -> { input("Attendance").setText("42"); return null; });
             check(fx(() -> controls(JLabel.class).stream().noneMatch(l -> "Available".equals(l.getText()))),
                     "Editing attendance removes the old availability badges");
@@ -127,6 +140,7 @@ public final class DesktopIntegrationCheck {
             menu("Schedule");
             await(() -> enabled("Export week (.ics)"));
             capture("compact");
+            captureThemes("schedule", () -> enabled("Export week (.ics)"));
             exportThroughChooser("Export week (.ics)", ".ics", "BEGIN:VCALENDAR");
             click("Menu");
             await(() -> menuItems().stream().anyMatch(i -> i.getText().equals("Sign out")));
@@ -135,6 +149,7 @@ public final class DesktopIntegrationCheck {
             open(config);
             login("ci_lecturer");
             capture("lecturer-overview");
+            captureThemes("lecturer", () -> enabled("View schedule"));
             check(fx(() -> button("My bookings").isPresent() && button("Booking approvals").isEmpty()), "Lecturer navigation allows requests and excludes administration");
             click("Find a hall");
             await(() -> enabled("Check availability"));
@@ -152,6 +167,7 @@ public final class DesktopIntegrationCheck {
             click("New booking");
             await(() -> dialogButton("Continue").isPresent());
             check(fx(() -> dialogButton("Send request").isEmpty()), "The first booking step shows Continue as its primary action");
+            checkCalendar();
             fx(() -> {
                 var chooser = dialogControls(JComboBox.class).stream().filter(c -> "Lecture hall".equals(c.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
                 chooser.setSelectedIndex(0);
@@ -178,6 +194,7 @@ public final class DesktopIntegrationCheck {
             });
             dialogClick("Continue");
             await(() -> dialogControls(JLabel.class).stream().anyMatch(l -> "Step 3 of 3".equals(l.getText())));
+            captureDialog("booking-review");
             check(fx(() -> dialogButton("Continue").isEmpty() && dialogButton("Send request").isPresent()),
                     "Review displays the final action after the group is checked");
             dialogClick("Send request");
@@ -207,6 +224,136 @@ public final class DesktopIntegrationCheck {
             Files.deleteIfExists(fresh);
             Files.deleteIfExists(fresh.getParent());
         }
+    }
+
+    private static void captureThemes(String name, BooleanSupplier ready) throws Exception {
+        String toggle = fx(() -> enabled("Light mode") ? "Light mode" : "Dark mode");
+        capture(name + (toggle.equals("Light mode") ? "-dark" : "-light"));
+        click(toggle);
+        String other = toggle.equals("Light mode") ? "Dark mode" : "Light mode";
+        await(() -> enabled(other) && ready.getAsBoolean());
+        capture(name + (other.equals("Light mode") ? "-dark" : "-light"));
+        click(other);
+        await(() -> enabled(toggle) && ready.getAsBoolean());
+    }
+
+    private static void checkMotion() throws Exception {
+        var samples = new ArrayList<Long>();
+        var latest = new java.util.concurrent.atomic.AtomicReference<>(0.0);
+        var done = new CountDownLatch(1);
+        fx(() -> {
+            var toggle = controls(JToggleButton.class).stream().filter(b -> "Reduce motion".equals(b.getText())).findFirst().orElseThrow();
+            if (toggle.isSelected()) toggle.doClick();
+            if (!Motion.reduced()) {
+                new Motion(button("View schedule").orElseThrow(), value -> {
+                    latest.set(value);
+                    samples.add(System.nanoTime());
+                    if (value == 1) done.countDown();
+                }).play(0, 1, Motion.PAGE);
+            }
+            return null;
+        });
+        if (!fx(Motion::reduced)) {
+            check(done.await(3, TimeUnit.SECONDS) && latest.get() == 1 && samples.size() >= 3,
+                    "Animation clock reaches its final value through intermediate frames on the EDT");
+            var intervals = new ArrayList<Double>();
+            for (int i = 1; i < samples.size(); i++) intervals.add((samples.get(i) - samples.get(i - 1)) / 1_000_000.0);
+            Collections.sort(intervals);
+            System.out.printf(Locale.ROOT, "MOTION_TIMER samples=%d median_ms=%.1f max_ms=%.1f%n",
+                    intervals.size(), intervals.get(intervals.size() / 2), intervals.getLast());
+        }
+        fx(() -> {
+            var toggle = controls(JToggleButton.class).stream().filter(b -> "Reduce motion".equals(b.getText())).findFirst().orElseThrow();
+            if (!toggle.isSelected()) toggle.doClick();
+            var values = new ArrayList<Double>();
+            new Motion(toggle, values::add).play(0, 1, Motion.PAGE);
+            check(Motion.reduced() && values.equals(List.of(1.0)), "Reduced motion snaps immediately to the final value");
+            if (toggle.isEnabled()) toggle.doClick();
+            return null;
+        });
+    }
+
+    private static void checkWindowWidths() throws Exception {
+        fx(() -> {
+            Dimension original = stage.getSize();
+            for (var size : List.of(new Dimension(620, 490), new Dimension(1280, 720), new Dimension(1366, 768),
+                    new Dimension(1600, 900), new Dimension(1920, 1080))) {
+                stage.setSize(size);
+                stage.validate();
+                for (String name : List.of("View schedule", enabled("Light mode") ? "Light mode" : "Dark mode")) {
+                    var button = button(name).orElseThrow();
+                    var location = SwingUtilities.convertPoint(button, 0, 0, stage.getContentPane());
+                    check(location.x >= 0 && location.x + button.getWidth() <= stage.getContentPane().getWidth()
+                                    && button.getWidth() > 40 && button.getHeight() > 20,
+                            name + " fits the " + size.width + " × " + size.height + " Swing window");
+                }
+            }
+            stage.setSize(original);
+            stage.validate();
+            return null;
+        });
+    }
+
+    private static void checkCalendar() throws Exception {
+        dialogClick("Calendar");
+        await(() -> MenuSelectionManager.defaultManager().getSelectedPath().length > 0);
+        fx(() -> {
+            var popup = Arrays.stream(MenuSelectionManager.defaultManager().getSelectedPath())
+                    .filter(JPopupMenu.class::isInstance).map(JPopupMenu.class::cast).findFirst().orElseThrow();
+            var oldDate = dialogControls(Forms.DateField.class).getFirst().value();
+            descendants(popup, JButton.class).stream().filter(b -> "Next month".equals(accessible(b))).findFirst().orElseThrow().doClick();
+            var date = oldDate.plusMonths(1).withDayOfMonth(1);
+            descendants(popup, JButton.class).stream().filter(b -> date.toString().equals(accessible(b))).findFirst().orElseThrow().doClick();
+            check(!popup.isVisible() && date.equals(dialogControls(Forms.DateField.class).getFirst().value()),
+                    "Calendar navigation applies the selected date and closes the popup");
+            return null;
+        });
+    }
+
+    private static void checkAccountViewState() throws Exception {
+        fx(() -> {
+            input("Search accounts").setText("ci_admin");
+            var table = controls(JTable.class).getFirst();
+            table.getRowSorter().toggleSortOrder(1);
+            table.setRowSelectionInterval(0, 0);
+            return null;
+        });
+        String toggle = fx(() -> enabled("Light mode") ? "Light mode" : "Dark mode");
+        click(toggle);
+        await(() -> enabled("Manage account"));
+        check(fx(() -> {
+            var table = controls(JTable.class).getFirst();
+            return "ci_admin".equals(input("Search accounts").getText())
+                    && table.getSelectedRow() >= 0 && "ci_admin".equals(table.getValueAt(table.getSelectedRow(), 1))
+                    && table.getRowSorter().getSortKeys().getFirst().getColumn() == 1;
+        }), "Theme changes retain an account search, selected row and sort order");
+        click(toggle.equals("Light mode") ? "Dark mode" : "Light mode");
+        await(() -> enabled("Manage account"));
+        fx(() -> { input("Search accounts").setText(""); return null; });
+    }
+
+    private static void checkCharts() throws Exception {
+        fx(() -> {
+            var chart = controls(ReportChart.class).stream().filter(c -> "Booking status".equals(accessible(c))).findFirst().orElseThrow();
+            chart.getActionMap().get("next-point").actionPerformed(new java.awt.event.ActionEvent(chart, 0, ""));
+            check(chart.getAccessibleContext().getAccessibleDescription().matches(".+ · [0-9,]+"),
+                    "Chart keyboard navigation exposes the actual value to assistive technology");
+            for (boolean dark : List.of(true, false)) {
+                var data = List.of(new ReportChart.Point("Long hall label — 東京 — ".repeat(12), 12345678.75),
+                        new ReportChart.Point("Zero", 0));
+                for (var probe : List.of(new ReportChart(new Theme(dark), "Halls", data, false),
+                        new ReportChart(new Theme(dark), "Empty", List.of(), true))) {
+                    probe.setSize(250, probe.getPreferredSize().height);
+                    var bitmap = new BufferedImage(probe.getWidth(), probe.getHeight(), BufferedImage.TYPE_INT_ARGB);
+                    var paint = bitmap.createGraphics();
+                    try { probe.printAll(paint); }
+                    finally { paint.dispose(); }
+                    check(java.util.stream.IntStream.range(0, bitmap.getWidth()).anyMatch(x -> (bitmap.getRGB(x, 22) >>> 24) > 0),
+                            "Chart renders with long labels, zero values or empty data at compact " + (dark ? "dark" : "light") + " size");
+                }
+            }
+            return null;
+        });
     }
 
     private static void reviewApplicant(String username, boolean approve) throws Exception {
@@ -350,6 +497,7 @@ public final class DesktopIntegrationCheck {
         click("Forgot password?");
         await(() -> enabled("Reset password"));
         capture("account-recovery");
+        captureThemes("password-recovery", () -> enabled("Reset password"));
         click("Local database operator");
         click("Issue a recovery code");
         await(() -> enabled("Generate code"));
@@ -385,6 +533,7 @@ public final class DesktopIntegrationCheck {
         click("Create administrator");
         await(() -> controls(JPasswordField.class).stream().anyMatch(f -> "MySQL admin password".equals(accessible(f))));
         capture("administrator-setup");
+        captureThemes("administrator-setup", () -> enabled("Back to sign in"));
         verifyPopupThemes();
         fx(() -> {
             input("MySQL admin username").setText(System.getenv("HALLSYNC_BOOTSTRAP_TEST_USER"));
@@ -409,6 +558,7 @@ public final class DesktopIntegrationCheck {
         String submit = "Submit " + role + " application";
         await(() -> enabled(submit));
         capture(role + "-registration");
+        captureThemes(role + "-registration", () -> enabled("Back to sign in"));
         fx(() -> {
             input("Full name").setText("Swing " + role + " fixture");
             input("Email address").setText("swing-" + role + "@example.invalid");
@@ -551,7 +701,9 @@ public final class DesktopIntegrationCheck {
         }
         throw new AssertionError("Expected action did not become ready: " + fx(() ->
                 controls(AbstractButton.class).stream().filter(Component::isShowing).map(AbstractButton::getText).filter(Objects::nonNull).toList())
-                + " dialogs: " + fx(() -> dialogControls(JLabel.class).stream().filter(Component::isShowing).map(JLabel::getText).toList()));
+                + " dialogs: " + fx(() -> dialogControls(JLabel.class).stream().filter(Component::isShowing).map(JLabel::getText).toList())
+                + " messages: " + fx(() -> controls(JTextArea.class).stream().filter(Component::isShowing)
+                        .filter(area -> !area.isEditable()).map(JTextArea::getText).toList()));
     }
     private static <T> T fx(Callable<T> action) throws Exception {
         var future = new FutureTask<>(action);
@@ -559,8 +711,18 @@ public final class DesktopIntegrationCheck {
         return future.get(20, TimeUnit.SECONDS);
     }
     private static void capture(String name) throws Exception {
+        captureWindow(name, () -> stage.getContentPane());
+    }
+
+    private static void captureDialog(String name) throws Exception {
+        captureWindow(name, () -> Arrays.stream(Window.getWindows()).filter(w -> w instanceof JDialog && w.isShowing())
+                .map(JDialog.class::cast).findFirst().orElseThrow().getContentPane());
+    }
+
+    private static void captureWindow(String name, java.util.function.Supplier<Container> owner) throws Exception {
+        Thread.sleep(360);
         fx(() -> {
-            var component = stage.getContentPane();
+            var component = owner.get();
             var image = new BufferedImage(component.getWidth(), component.getHeight(), BufferedImage.TYPE_INT_RGB);
             var graphics = image.createGraphics();
             try { component.printAll(graphics); }

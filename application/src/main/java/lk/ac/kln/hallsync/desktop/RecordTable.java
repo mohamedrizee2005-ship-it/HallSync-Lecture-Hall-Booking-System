@@ -28,16 +28,25 @@ final class RecordTable<T> extends JPanel {
         table.setAutoCreateRowSorter(true);
         table.setRowHeight(35);
         table.setShowGrid(false);
+        table.setIntercellSpacing(new Dimension(0, 0));
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
         table.setBackground(Theme.color(theme.field));
         table.getTableHeader().setReorderingAllowed(false);
+        var label = theme.label("", 12, theme.ink, true);
         table.getTableHeader().setDefaultRenderer((source, value, selected, focus, row, column) -> {
-            var label = theme.label(String.valueOf(value), 12, theme.ink, true);
+            String heading = String.valueOf(value);
+            var order = source.getRowSorter().getSortKeys();
+            if (!order.isEmpty() && source.convertColumnIndexToModel(column) == order.getFirst().getColumn()) {
+                heading += order.getFirst().getSortOrder() == SortOrder.ASCENDING ? " ↑" : " ↓";
+            }
+            label.setText(heading);
+            label.setToolTipText(String.valueOf(value));
             label.setOpaque(true);
             label.setBackground(Theme.color(theme.surface));
-            label.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 1, Theme.color(theme.line)));
-            label.setHorizontalAlignment(SwingConstants.CENTER);
+            label.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.color(theme.line)),
+                    BorderFactory.createEmptyBorder(0, 9, 0, 5)));
             return label;
         });
         table.getTableHeader().setPreferredSize(new Dimension(0, 34));
@@ -46,28 +55,35 @@ final class RecordTable<T> extends JPanel {
             var column = table.getColumnModel().getColumn(i);
             column.setMinWidth(52);
             boolean status = headings.get(i).equals("Status");
+            var badges = new java.util.HashMap<String, JLabel>();
+            var badgeCell = new JPanel(new FlowLayout(FlowLayout.LEADING, 7, 5));
             column.setCellRenderer(new DefaultTableCellRenderer() {
                 @Override public Component getTableCellRendererComponent(JTable source, Object value, boolean selected,
                                                                          boolean focus, int row, int index) {
                     super.getTableCellRendererComponent(source, value, selected, focus, row, index);
                     String text = String.valueOf(value);
+                    putClientProperty("html.disable", true);
                     setToolTipText(text);
                     if (status && !selected) {
-                        var badge = theme.badge(text);
+                        var badge = badges.computeIfAbsent(text, theme::badge);
                         badge.setToolTipText(text);
-                        var cell = new JPanel(new FlowLayout(FlowLayout.LEADING, 7, 5));
-                        cell.setBackground(Theme.color(row % 2 == 0 ? theme.surface : theme.field));
-                        cell.add(badge);
-                        return cell;
+                        badgeCell.removeAll();
+                        badgeCell.setBackground(Theme.color(row % 2 == 0 ? theme.surface : theme.field));
+                        badgeCell.add(badge);
+                        return badgeCell;
                     }
                     setBackground(Theme.color(selected ? theme.tint : row % 2 == 0 ? theme.surface : theme.field));
                     setForeground(Theme.color(theme.ink));
                     Forms.pad(this, 0, 8, 0, 8);
+                    if (focus) setBorder(BorderFactory.createCompoundBorder(
+                            BorderFactory.createLineBorder(Theme.color(theme.accent)),
+                            BorderFactory.createEmptyBorder(0, 7, 0, 7)));
                     return this;
                 }
             });
         }
         scroll = new JScrollPane(table);
+        theme.styleScroll(scroll);
         scroll.setBorder(BorderFactory.createLineBorder(Theme.color(theme.line)));
         scroll.getViewport().setBackground(Theme.color(theme.field));
         scroll.setPreferredSize(new Dimension(400, Math.min(375, Math.max(110, 40 + values.size() * 35))));
@@ -92,6 +108,33 @@ final class RecordTable<T> extends JPanel {
     T selected() {
         int index = table.getSelectedRow();
         return index < 0 ? null : records.get(table.convertRowIndexToModel(index));
+    }
+    record Position(List<String> columns, List<Object> cells, List<? extends RowSorter.SortKey> order, Point view) { }
+    Position position() {
+        var headings = java.util.stream.IntStream.range(0, table.getColumnCount()).mapToObj(table::getColumnName).toList();
+        int selected = table.getSelectedRow();
+        return new Position(headings, selected < 0 ? List.of() : values(table.convertRowIndexToModel(selected)),
+                table.getRowSorter().getSortKeys(), scroll.getViewport().getViewPosition());
+    }
+    void restore(Position position) {
+        if (!position().columns().equals(position.columns())) return;
+        table.getRowSorter().setSortKeys(position.order());
+        if (!position.cells().isEmpty()) {
+            for (int row = 0; row < table.getModel().getRowCount(); row++) {
+                if (!values(row).equals(position.cells())) continue;
+                int view = table.convertRowIndexToView(row);
+                if (view >= 0) table.setRowSelectionInterval(view, view);
+                break;
+            }
+        }
+        SwingUtilities.invokeLater(() -> {
+            scroll.getHorizontalScrollBar().setValue(position.view().x);
+            scroll.getVerticalScrollBar().setValue(position.view().y);
+        });
+    }
+    private List<Object> values(int row) {
+        return java.util.stream.IntStream.range(0, table.getModel().getColumnCount())
+                .mapToObj(column -> table.getModel().getValueAt(row, column)).toList();
     }
     void onSelect(Runnable action) { table.getSelectionModel().addListSelectionListener(e -> action.run()); }
     void onOpen(Runnable action) {

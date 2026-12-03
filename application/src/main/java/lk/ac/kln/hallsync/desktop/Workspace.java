@@ -24,15 +24,19 @@ final class Workspace {
     private static final String TOMORROW_END = "10:00";
     private static final List<String> COMMON = List.of("Overview", "Find a hall", "My bookings", "Schedule", "Kelaniya campus", "Room reports");
     private static final List<String> ADMIN = List.of("Booking approvals", "Account approvals", "Campus manager", "Hall care", "People", "Reports");
-     final DesktopApplication app;
+    final DesktopApplication app;
     private final ManagementPages management;
     private final com.google.gson.JsonObject campusData = CampusDirectory.data();
     private JPanel content;
+    private JScrollPane bodyScroll;
+    private ViewPosition pendingPosition;
+    private final Map<String, Long> displayedMetrics = new HashMap<>();
     private String current = "Overview";
     private LocalDate scheduleDate = today();
     private String scheduleScope = "Campus schedule";
     private String scheduleCourse = "All courses";
     private String bookingFilter = "All statuses";
+    private String bookingSearch = "";
     private LocalDate availableDate = today().plusDays(1);
     private String availableStart = TOMORROW_MORNING, availableEnd = TOMORROW_END, attendance = "30";
     private List<LectureHall> availability;
@@ -67,9 +71,11 @@ final class Workspace {
     }
 
     void open(String page) {
+        pendingPosition = null;
         current = page;
         if (page.equals("Booking approvals")) bookingFilter = "Pending";
         if (page.equals("My bookings")) bookingFilter = "All statuses";
+        if (page.equals("Booking approvals") || page.equals("My bookings")) bookingSearch = "";
         if (page.equals("Find a hall")) {
             availability = null;
             hallSearch = "";
@@ -84,7 +90,7 @@ final class Workspace {
         if (ADMIN.contains(current) && !app.admin() || current.equals("My bookings") && !app.canRequest()) current = "Overview";
         content = column(17);
         pad(content, 25);
-        var body = app.scroll(content);
+        bodyScroll = app.scroll(content);
         var user = app.user();
         var name = t().label(user.getUsername(), 13, t().ink, true);
         name.setToolTipText(user.getUsername());
@@ -101,24 +107,29 @@ final class Workspace {
         signOut.addActionListener(e -> app.logout());
         popup.add(signOut);
         var menu = new JButton("Menu");
+        t().compactButton(menu);
+        menu.setIcon(Theme.icon("Menu", t().accent));
         menu.addActionListener(e -> popup.show(menu, 0, menu.getHeight()));
         var identity = t().label("University of Kelaniya", 14, t().ink, true);
         var header = new JPanel(new BorderLayout());
         header.setBackground(Theme.color(t().surface));
-        pad(header, 5, 13, 5, 13);
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.color(t().line)),
+                BorderFactory.createEmptyBorder(6, 13, 6, 13)));
         header.add(inline(menu, identity), BorderLayout.WEST);
-        header.add(inline(name, t().badge(app.admin() ? "Administrator" : user.getRole()), app.themeButton()), BorderLayout.EAST);
+        header.add(inline(name, t().badge(app.admin() ? "Administrator" : user.getRole()), app.appearance()), BorderLayout.EAST);
         var shell = new JPanel(new BorderLayout()) {
             @Override public void doLayout() {
                 boolean compact = getWidth() < 980;
                 side.setVisible(!compact);
                 menu.setVisible(compact);
+                name.setVisible(getWidth() >= 800);
                 super.doLayout();
             }
         };
         var main = new JPanel(new BorderLayout());
         main.add(header, BorderLayout.NORTH);
-        main.add(body);
+        main.add(bodyScroll);
         shell.add(side, BorderLayout.WEST);
         shell.add(main);
         app.show(shell);
@@ -151,7 +162,8 @@ final class Workspace {
         scroll.getViewport().setBackground(Theme.color(t().nav));
         side.add(row(t().nav("Sign out", Theme.icon("Sign out", "#b4d9ce"), false, app::logout)), BorderLayout.SOUTH);
         return side;
-    }    private JLabel navHeading(String text) {
+    }
+    private JLabel navHeading(String text) {
         var heading = t().label(text.toUpperCase(Locale.ROOT), 10, "#b7cdc4", true);
         pad(heading, 10, 12, 3, 12);
         return heading;
@@ -167,12 +179,49 @@ final class Workspace {
                 && !(app.stage().getFocusOwner() instanceof javax.swing.text.JTextComponent)) reload();
     }
 
-    void reload() { loadPage(true); }
+    void retheme() {
+        rememberPosition();
+        redraw();
+    }
+
+    void reload() {
+        rememberPosition();
+        loadPage(true);
+    }
+
+    private void rememberPosition() {
+        if (bodyScroll == null) return;
+        var tables = new ArrayList<RecordTable.Position>();
+        for (RecordTable<?> table : tablesIn(content)) tables.add(table.position());
+        pendingPosition = new ViewPosition(bodyScroll.getVerticalScrollBar().getValue(), tables);
+    }
+
+    void restorePosition() {
+        var position = pendingPosition;
+        if (position == null) return;
+        pendingPosition = null;
+        var viewport = bodyScroll;
+        var tables = tablesIn(content);
+        for (int index = 0; index < Math.min(tables.size(), position.tables().size()); index++) {
+            tables.get(index).restore(position.tables().get(index));
+        }
+        SwingUtilities.invokeLater(() -> viewport.getVerticalScrollBar().setValue(position.y()));
+    }
+
+    private static List<RecordTable<?>> tablesIn(Container container) {
+        var tables = new ArrayList<RecordTable<?>>();
+        for (Component child : container.getComponents()) {
+            if (child instanceof RecordTable<?> table) tables.add(table);
+            else if (child instanceof Container nested) tables.addAll(tablesIn(nested));
+        }
+        return tables;
+    }
+
+    private record ViewPosition(int y, List<RecordTable.Position> tables) { }
 
     private void loadPage(boolean refreshAvailability) {
         if (refreshAvailability && current.equals("Find a hall")) availability = null;
-        var progress = DesktopApplication.progress();
-        replace(content, row(progress, t().paragraph("Loading " + current.toLowerCase(Locale.ROOT) + "…")));
+        replace(content, t().skeleton("Loading " + current.toLowerCase(Locale.ROOT) + "…"));
         app.task(app.authenticated(this::readCatalog), data -> {
             catalog = data;
             replace(content);
@@ -269,8 +318,20 @@ final class Workspace {
     private record OverviewData(List<Booking> bookings, List<ScheduleEntry> agenda, long todayCount, long weekCount) { }
 
     JPanel metric(String name, long value) {
-        var card = t().card(t().eyebrow(name.toUpperCase(Locale.ROOT)), t().title(Long.toString(value)));
-        card.setPreferredSize(new Dimension(174, 97));
+        var formatter = java.text.NumberFormat.getIntegerInstance(Locale.ENGLISH);
+        var number = t().title(formatter.format(value));
+        number.getAccessibleContext().setAccessibleName(name + ": " + value);
+        var previous = displayedMetrics.put(current + "/" + name, value);
+        long start = previous == null ? 0 : previous;
+        if (start != value) {
+            var ease = new Motion(number, progress -> number.setText(formatter.format(Math.round(progress))));
+            number.addHierarchyListener(e -> {
+                if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && number.isShowing())
+                    ease.play(start, value, Motion.DATA);
+            });
+        }
+        var card = t().card(t().eyebrow(name.toUpperCase(Locale.ROOT)), number);
+        card.setPreferredSize(new Dimension(177, 102));
         return card;
     }
 
@@ -450,7 +511,7 @@ final class Workspace {
                 !approvals && app.canRequest() ? button("New booking", true, () -> bookingForm(null, null, List.of()))
                         : button("Find a hall", false, () -> open("Find a hall")));
         var status = choice(List.of("All statuses", "Pending", "Approved", "Rejected", "Cancelled", "Completed"), bookingFilter);
-        var term = text("");
+        var term = text(bookingSearch);
         term.setToolTipText("Hall, purpose, requester");
         body(row(field("Status", status), field("Search bookings", term)));
         var list = column(10);
@@ -458,7 +519,8 @@ final class Workspace {
         app.task(app.authenticated(() -> approvals ? app.services().bookings.all(app.user()) : app.services().bookings.mine(app.user())), records -> {
             Runnable render = () -> {
                 bookingFilter = selected(status);
-                String query = term.getText().strip().toLowerCase(Locale.ROOT);
+                bookingSearch = term.getText();
+                String query = bookingSearch.strip().toLowerCase(Locale.ROOT);
                 var filtered = records.stream().filter(b -> bookingFilter.equals("All statuses") || b.status().name().equals(bookingFilter))
                         .filter(b -> contains(query, b.hallLabel(), b.purpose(), b.requesterName(), b.courseCode())).toList();
                 var table = table(filtered, List.of("ID", "Space", "Date", "Start", "End", "Purpose", "Status"),

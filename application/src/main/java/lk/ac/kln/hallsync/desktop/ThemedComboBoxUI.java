@@ -50,6 +50,26 @@ final class ThemedComboBoxUI extends BasicComboBoxUI {
     }
     @Override protected ComboPopup createPopup() {
         return new BasicComboPopup(comboBox) {
+            private float shade;
+            private final Motion reveal = new Motion(this, value -> { shade = (float) value; repaint(); });
+            @Override public void show() {
+                super.show();
+                reveal.play(.85, 0, Motion.CONTROL);
+            }
+            @Override public void hide() {
+                reveal.stop();
+                shade = 0;
+                super.hide();
+            }
+            @Override protected void paintChildren(Graphics graphics) {
+                super.paintChildren(graphics);
+                if (shade <= 0) return;
+                var g = (Graphics2D) graphics.create();
+                g.setComposite(AlphaComposite.SrcOver.derive(shade));
+                g.setColor(accent);
+                g.drawRect(0, 0, getWidth() - 1, getHeight() - 1);
+                g.dispose();
+            }
             @Override protected void configureList() {
                 super.configureList();
                 list.setUI(new BasicListUI());
@@ -64,6 +84,7 @@ final class ThemedComboBoxUI extends BasicComboBoxUI {
                 setBackground(field);
                 setBorder(BorderFactory.createLineBorder(line));
                 scroller.getViewport().setBackground(field);
+                Theme.current().styleScroll(scroller);
             }
         };
     }

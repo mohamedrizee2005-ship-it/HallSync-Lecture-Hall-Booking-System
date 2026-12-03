@@ -42,4 +42,15 @@ final class FormDraft {
             else if (child instanceof Container nested) visit(nested, action);
         }
     }
+
+    static int scrollValue(Container parent, String name) {
+        for (Component child : parent.getComponents()) {
+            if (child instanceof JScrollPane pane && name.equals(pane.getName())) return pane.getVerticalScrollBar().getValue();
+            if (child instanceof Container nested) {
+                int position = scrollValue(nested, name);
+                if (position >= 0) return position;
+            }
+        }
+        return -1;
+    }
 }

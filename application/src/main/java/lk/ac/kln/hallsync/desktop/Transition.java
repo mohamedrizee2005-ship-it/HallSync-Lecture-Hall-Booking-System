@@ -3,36 +3,32 @@ package lk.ac.kln.hallsync.desktop;
 import javax.swing.*;
 import java.awt.*;
 
-/** A brief tint fade on navigation, with no intermediate UI or extra buffers. */
+/** A brief surface fade. Input and focus remain on the live controls throughout. */
 final class Transition extends JPanel {
     private final Color tint;
-    private long started;
-    private final Timer timer;
+    private float amount;
+    private final Motion motion = new Motion(this, value -> { amount = (float) value; repaint(); });
 
     Transition(JComponent content, Color tint) {
         super(new BorderLayout());
         this.tint = tint;
+        setOpaque(false);
         add(content);
-        timer = new Timer(15, e -> {
-            if (elapsed() >= 1 || !isShowing()) ((Timer)e.getSource()).stop();
-            repaint();
-        });
     }
 
-    void play() {
-        if (Boolean.getBoolean("hallsync.reducedMotion")) return;
-        started = System.nanoTime();
-        timer.start();
-    }
+    void play() { motion.play(.24, 0, Motion.PAGE); }
 
-    private float elapsed() { return Math.min(1, (System.nanoTime() - started) / 145_000_000f); }
+    @Override public void removeNotify() {
+        motion.stop();
+        amount = 0;
+        super.removeNotify();
+    }
 
     @Override protected void paintChildren(Graphics graphics) {
         super.paintChildren(graphics);
-        float overlay = (1 - elapsed()) * .13f;
-        if (overlay <= 0) return;
+        if (amount <= 0) return;
         var g = (Graphics2D) graphics.create();
-        g.setComposite(AlphaComposite.SrcOver.derive(overlay));
+        g.setComposite(AlphaComposite.SrcOver.derive(amount));
         g.setColor(tint);
         g.fillRect(0, 0, getWidth(), getHeight());
         g.dispose();

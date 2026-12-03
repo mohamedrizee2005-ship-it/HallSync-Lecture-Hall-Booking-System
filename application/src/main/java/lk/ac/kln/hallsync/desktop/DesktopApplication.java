@@ -47,6 +47,7 @@ public final class DesktopApplication {
 
     private JTextArea authMessage;
     private FormDraft themeDraft;
+    private int authScroll;
     private String authView = "Sign in";
     private boolean running;
     private int failures;
@@ -55,6 +56,7 @@ public final class DesktopApplication {
     public void start(Path config) {
         if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Start HallSync on the event thread");
         settings = config;
+        Motion.setReduced(preferences.getBoolean("reducedMotion", false));
         theme.install();
         frame.setContentPane(surface);
         frame.setIconImage(Theme.photo("kelaniya-campus.jpg"));
@@ -106,6 +108,7 @@ public final class DesktopApplication {
     }
 
     JPanel authLayout(JPanel form) {
+        boolean restoring = themeDraft != null;
         if (themeDraft != null) {
             themeDraft.restore(authView, form);
             themeDraft = null;
@@ -133,6 +136,11 @@ public final class DesktopApplication {
         holder.setBackground(Theme.color(theme.paper));
         holder.add(card);
         var scroll = scroll(holder);
+        scroll.setName("Account form");
+        if (restoring) {
+            int position = authScroll;
+            SwingUtilities.invokeLater(() -> scroll.getVerticalScrollBar().setValue(position));
+        }
         var brand = theme.label("Your campus.", 51, "#ffffff", false);
         brand.setFont(new Font(Theme.serif(), Font.PLAIN, 51));
         var tagline = theme.label("Your next space.", 48, "#eddbac", false);
@@ -157,7 +165,8 @@ public final class DesktopApplication {
         var layout = new JPanel(new GridBagLayout()) {
             @Override public void doLayout() {
                 boolean wide = getWidth() >= 920;
-                int split = wide ? getWidth() / 2 : 0;
+                int split = wide ? getWidth() * 48 / 100 : 0;
+                photo.setVisible(wide);
                 photo.setBounds(0, 0, split, getHeight());
                 scroll.setBounds(split, 0, getWidth() - split, getHeight());
             }
@@ -174,19 +183,34 @@ public final class DesktopApplication {
         var tools = new JPanel(new BorderLayout());
         tools.setOpaque(false);
         tools.add(theme.eyebrow(eyebrow), BorderLayout.WEST);
-        tools.add(themeButton(), BorderLayout.EAST);
+        tools.add(appearance(), BorderLayout.EAST);
         return column(11, tools, theme.title(title), theme.paragraph(caption), authMessage);
     }
 
     JButton themeButton() {
         return theme.button(theme.dark ? "Light mode" : "Dark mode", false, () -> {
-            if (workspace == null) themeDraft = FormDraft.capture(authView, surface);
+            if (workspace == null) {
+                themeDraft = FormDraft.capture(authView, surface);
+                authScroll = FormDraft.scrollValue(surface, "Account form");
+            }
             theme = new Theme(!theme.dark);
             preferences.putBoolean("dark", theme.dark);
             theme.install();
             if (workspace == null) auth(authView);
-            else workspace.redraw();
+            else workspace.retheme();
         });
+    }
+
+    JPanel appearance() {
+        var motion = new JToggleButton("Reduce motion", Motion.reduced());
+        theme.compactButton(motion);
+        motion.setToolTipText("Turn off interface animations");
+        if (Boolean.getBoolean("hallsync.reducedMotion")) motion.setEnabled(false);
+        motion.addActionListener(e -> {
+            Motion.setReduced(motion.isSelected());
+            preferences.putBoolean("reducedMotion", motion.isSelected());
+        });
+        return inline(themeButton(), motion);
     }
 
     private void connectionPage() {
@@ -226,13 +250,15 @@ public final class DesktopApplication {
     }
 
     JPanel disclosure(String title, JComponent content) {
-        content.setVisible(false);
+        var reveal = new Transition(content, Theme.color(theme.surface));
+        reveal.setVisible(false);
         JButton toggle = theme.button(title, false, () -> {
-            content.setVisible(!content.isVisible());
+            reveal.setVisible(!reveal.isVisible());
+            if (reveal.isVisible()) reveal.play();
             surface.revalidate();
             surface.repaint();
         });
-        return column(5, toggle, content);
+        return column(5, toggle, reveal);
     }
     private void loginPage() {
         var form = authForm("HALLSYNC", "Welcome back",
@@ -388,6 +414,7 @@ public final class DesktopApplication {
     JScrollPane scroll(Component content) {
         var scroll = new JScrollPane(new ViewportContent(content), JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(null);
+        theme.styleScroll(scroll);
         scroll.getViewport().setBackground(Theme.color(theme.paper));
         scroll.getVerticalScrollBar().setUnitIncrement(20);
         return scroll;
@@ -395,7 +422,7 @@ public final class DesktopApplication {
 
     static JProgressBar progress() {
         var bar = new JProgressBar();
-        bar.setIndeterminate(true);
+        bar.setIndeterminate(!Motion.reduced());
         bar.getAccessibleContext().setAccessibleName("Loading");
         return bar;
     }
@@ -425,14 +452,14 @@ public final class DesktopApplication {
         if (running) return;
         running = true;
         var glass = new JPanel(new GridBagLayout());
-        var waitCard = theme.card(theme.eyebrow("PLEASE WAIT"), progress());
+        var waitCard = new Transition(theme.card(theme.eyebrow("PLEASE WAIT"), progress()), Theme.color(theme.paper));
         var position = new GridBagConstraints();
         position.weightx = 1; position.weighty = 1;
         position.anchor = GridBagConstraints.SOUTHEAST;
         position.insets = new Insets(12,12,19,19);
         glass.add(waitCard, position);
         waitCard.setVisible(false);
-        var showWait = new Timer(180, e -> { waitCard.setVisible(true); glass.revalidate(); });
+        var showWait = new Timer(160, e -> { waitCard.setVisible(true); glass.revalidate(); waitCard.play(); });
         showWait.setRepeats(false);
         glass.setOpaque(false);
         glass.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
@@ -455,6 +482,7 @@ public final class DesktopApplication {
                 catch (ExecutionException ex) { failure.accept(ex.getCause()); }
                 catch (InterruptedException ex) { Thread.currentThread().interrupt(); failure.accept(ex); }
                 catch (RuntimeException ex) { failure.accept(ex); }
+                finally { if (!running && workspace != null) workspace.restorePosition(); }
             }
         }.execute();
     }
@@ -533,6 +561,11 @@ public final class DesktopApplication {
         dialog.setMinimumSize(new Dimension(420, 290));
         dialog.setSize(Math.min(630, frame.getWidth() - 32), Math.min(650, frame.getHeight() - 48));
         dialog.setLocationRelativeTo(frame);
+        if (dialog.getContentPane() instanceof JComponent content) {
+            var transition = new Transition(content, Theme.color(theme.paper));
+            dialog.setContentPane(transition);
+            transition.play();
+        }
         dialog.setVisible(true);
     }
 
@@ -550,10 +583,12 @@ public final class DesktopApplication {
         } else {
             var label = theme.paragraph(text);
             if (error) label.setForeground(Theme.color(theme.rose));
-            notice = theme.card(label);
+            var toast = new Transition(theme.card(theme.eyebrow(error ? "ACTION NEEDED" : "HALLSYNC"), label), Theme.color(theme.paper));
+            notice = toast;
             surface.add(notice, BorderLayout.SOUTH);
             surface.revalidate();
             surface.repaint();
+            toast.play();
             noticeTimer.restart();
         }
     }

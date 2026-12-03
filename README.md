@@ -4,6 +4,12 @@ HallSync helps University of Kelaniya students view timetables, lecturers reques
 
 ![HallSync Swing administrator overview](.github/assets/hallsync-dark.webp)
 
+[Light-mode overview](.github/assets/hallsync-light.webp) · [Report charts](.github/assets/hallsync-reports.webp) · [Password recovery and department dropdown](.github/assets/hallsync-recovery.webp)
+
+The screenshots use sample accounts and reservations.
+
+Use **Light mode** or **Dark mode** to switch themes. Enable **Reduce motion** beside it to turn off interface animations. HallSync saves both preferences on this computer.
+
 ## Start or update
 
 On the default branch, **`main`**, use **Code → Download ZIP** to get the current Swing application, this guide and the SQL installer. [Download HallSync ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip)
@@ -176,7 +182,9 @@ For later daily use, keep MySQL running, open **`run_hallsync.cmd`** and sign in
 
 Use this section when HallSync already works on your laptop and a newer version is available in GitHub. Reuse your installed tools, MySQL database and HallSync sign-in account.
 
-**Upgrading to the password recovery release?** Before launching the new ZIP, make a backup and run the updated `database/HallSync_Setup.sql` once in Workbench. This adds the recovery table and procedure to your existing database. Follow [When an update changes the database](#when-an-update-changes-the-database).
+**Updating from a version with Forgot password?** The Swing appearance update uses the same database. Keep your private connection settings and follow the normal update steps below.
+
+**Updating from a version without password recovery?** Before launching the new ZIP, back up your database and run `database/HallSync_Setup.sql` once in Workbench. This adds the recovery table and procedure to your existing database. Follow [When an update changes the database](#when-an-update-changes-the-database).
 
 ### Normal update — keep your local settings
 

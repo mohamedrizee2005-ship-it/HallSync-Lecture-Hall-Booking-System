@@ -2,7 +2,6 @@ package lk.ac.kln.hallsync.desktop;
 
 import javax.swing.*;
 import java.awt.*;
-import java.util.List;
 
 import lk.ac.kln.hallsync.model.*;
 import lk.ac.kln.hallsync.service.BookingService;
@@ -30,6 +29,7 @@ final class BookingWizard {
     private final JComboBox<BookingType> type;
     private final JPanel pane = column(10);
     private final JPanel content = column(10);
+    private final Transition page;
     private final JTextArea error;
     private int step;
 
@@ -37,6 +37,7 @@ final class BookingWizard {
                   LocalDate defaultDate, String defaultStart, String defaultEnd, String defaultAttendance) {
         this.workspace = workspace;
         this.previous = previous;
+        page = new Transition(content, Theme.color(workspace.t().paper));
         var catalog = workspace.catalog();
         hall = lookup(catalog.halls().stream().filter(h -> h.status().equals("Active")
                 && !h.buildingCode().equals("HS-DEMO") || previous != null && h.id() == previous.hallId())
@@ -46,9 +47,9 @@ final class BookingWizard {
         pad(groupOptions, 8);
         for (var group : catalog.groups()) {
             var option = group.option();
-            var check = new JCheckBox(option.label());
+            var check = workspace.t().checkBox(option.label());
             check.setSelected(oldGroups.contains(option.id()));
-                    append(groupOptions, check);
+            append(groupOptions, check);
             groupChecks.put(option, check);
         }
         if (groupChecks.isEmpty()) append(groupOptions,
@@ -70,7 +71,7 @@ final class BookingWizard {
     }
 
     void show() {
-        append(pane, content, error);
+        append(pane, page, error);
         draw();
         workspace.app.edit(previous == null ? "New booking" : "Edit pending request",
                 pane, previous == null ? "Send request" : "Save changes", () -> {
@@ -91,11 +92,12 @@ final class BookingWizard {
         back.setVisible(step > 0);
         var track = new JPanel(new GridLayout(1, 3, 6, 0));
         track.setOpaque(false);
-        track.setPreferredSize(new Dimension(180, 4));
+        track.setPreferredSize(new Dimension(180, 32));
         for (int i = 0; i < STEPS.size(); i++) {
-            var line = new JPanel();
-            line.setBackground(Theme.color(i <= step ? workspace.t().accent : workspace.t().line));
-            track.add(line);
+            var marker = workspace.t().badge((i + 1) + ". " + STEPS.get(i));
+            marker.setForeground(Theme.color(i == step ? workspace.t().accent : workspace.t().muted));
+            marker.getAccessibleContext().setAccessibleDescription(i == step ? "Current step" : i < step ? "Completed step" : "Upcoming step");
+            track.add(marker);
         }
         replace(content, track, workspace.t().eyebrow("Step " + (step + 1) + " of 3"),
                 workspace.t().label(STEPS.get(step), 20, workspace.t().ink, true));
@@ -119,6 +121,7 @@ final class BookingWizard {
             pad(summary, 15);
             append(content, summary, workspace.t().paragraph("A Pending request does not reserve the hall until it is approved."));
         }
+        page.play();
     }
 
     private List<LookupOption> selectedGroups() {
