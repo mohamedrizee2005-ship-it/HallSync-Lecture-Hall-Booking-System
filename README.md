@@ -12,7 +12,7 @@ Use **Light mode** or **Dark mode** to switch themes. Enable **Reduce motion** b
 
 ## Start or update
 
-On the default branch, **`main`**, use **Code → Download ZIP** to get the current Swing application, this guide and the SQL installer. [Download HallSync ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip)
+On the default branch, **`main`**, use **Code → Download ZIP** to get the current Swing application, this guide and the SQL installer. [Download HallSync ZIP](https://github.com/riznysm/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip)
 
 | What do you want to do? | Open this guide |
 | --- | --- |
@@ -86,8 +86,8 @@ If you already use MySQL and Workbench successfully, keep that installation and 
 
 ### Step 4: Download and extract HallSync
 
-1. Open the [HallSync Java Swing desktop edition](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/tree/main). Check that the branch selector shows **main**.
-2. Click **Code → Download ZIP**, or use [Download the latest ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip).
+1. Open the [HallSync Java Swing desktop edition](https://github.com/riznysm/HallSync-Lecture-Hall-Booking-System/tree/main). Check that the branch selector shows **main**.
+2. Click **Code → Download ZIP**, or use [Download the latest ZIP](https://github.com/riznysm/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip).
 3. Right-click the downloaded ZIP → **Extract All**. Use a short folder such as `C:\Users\HP\HS` (replace `HP` with your Windows username). If Windows shows `0x80010135: Path too long`, click **Cancel** and extract the original ZIP again to that short folder.
 4. Open the extracted folder until you can see **`run_hallsync.cmd`**, **`application`** and **`database`** together. This is the project root. Run HallSync from here, rather than from inside the ZIP.
 
@@ -168,7 +168,7 @@ For later daily use, keep MySQL running, open **`run_hallsync.cmd`** and sign in
    The first command selects the JDK 21 from Step 2. If you already use a newer JDK, such as 26, use its version in place of `21`. To keep these settings for new Terminal windows, add the two `export` lines to `~/.zshrc` if you use the default zsh shell.
 
 4. Open Workbench and confirm your local MySQL connection works. If you need MySQL Server, choose the **8.0.46** macOS package for your Mac and macOS version. In the installer, choose and save your MySQL administrator password privately, then start MySQL Server. Download Workbench separately if needed. [MySQL Server 8.0](https://dev.mysql.com/downloads/mysql/8.0.html) · [MySQL macOS installation](https://dev.mysql.com/doc/refman/8.0/en/macos-installation-pkg.html) · [MySQL Workbench download](https://dev.mysql.com/downloads/workbench/)
-5. Download the [HallSync ZIP from `main`](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip), double-click it in Finder to extract it, and find the folder containing `run_hallsync.command`.
+5. Download the [HallSync ZIP from `main`](https://github.com/riznysm/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip), double-click it in Finder to extract it, and find the folder containing `run_hallsync.command`.
 6. On a fresh database, open `database/HallSync_Setup.sql` in Workbench as your MySQL administrator. Clear any text selection and use **Execute the selected portion of the script or everything if there is no selection** on the SQL toolbar. Check **Action Output** and save the generated `hallsync_app` password privately. See [Step 5](#step-5-create-the-database-with-the-one-sql-file) for the expected result. If you already use HallSync on this Mac, follow the [update instructions](#update-an-existing-installation) and copy your saved connection settings into the new folder. [MySQL Workbench SQL toolbar](https://dev.mysql.com/doc/workbench/en/wb-sql-editor-toolbar.html)
 7. In Terminal, type `cd ` with a trailing space, drag the extracted HallSync folder from Finder into Terminal and press Enter. Run:
 
@@ -190,7 +190,7 @@ Use this section when HallSync already works on your laptop and a newer version 
 
 1. **Stop the old HallSync application.** Close its console window, or press **Ctrl + C** in that window. Keep MySQL Server running.
 2. **Save your private settings.** Copy **`application/db.local.properties`** out of the old project folder to a safe private location before replacing or deleting that folder.
-3. **Download the new version.** Use **Code → Download ZIP** or [Download the latest ZIP](https://github.com/mohamedrizee2005-ship-it/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip). Extract it into a **new folder**.
+3. **Download the new version.** Use **Code → Download ZIP** or [Download the latest ZIP](https://github.com/riznysm/HallSync-Lecture-Hall-Booking-System/archive/refs/heads/main.zip). Extract it into a **new folder**.
 4. **Copy the one settings file.** Paste your saved **`db.local.properties`** into the new version's **`application`** folder. Keep that exact filename.
 5. **Check whether the database setup changed.** For a Java/interface-only update, continue to Step 6. If `database/HallSync_Setup.sql` changed, follow [When an update changes the database](#when-an-update-changes-the-database) first. The GitHub commit's changed-file list shows which files changed.
 6. **Start the new version.** On Windows, double-click **`run_hallsync.cmd`**. On macOS, open Terminal in the new project folder and run **`sh run_hallsync.command`**. It rebuilds the application from the updated code automatically; let the build finish.
